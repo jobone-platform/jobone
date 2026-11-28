@@ -128,19 +128,6 @@ Designed with a **Gold + Black + White design language**, JobOne features full s
 
 ---
 
-## 📊 Project Presentation Deliverables
-
-For presentations, project reviews, or technical discussions, complete presentation materials are included in the repository:
-
-| File | Format | Description |
-| :--- | :---: | :--- |
-| **[JobOne_Simple_Presentation.pdf](JobOne_Simple_Presentation.pdf)** | PDF | **7-Slide Simplified Presentation** designed specifically for a **5–7 minute talk**. Features high-contrast cards, clean architecture flow, and zero clutter. |
-| **[JobOne_Simple_Presentation.pptx](JobOne_Simple_Presentation.pptx)** | PPTX | Fully editable 16:9 widescreen PowerPoint version of the 7-slide simplified presentation. |
-| **[JobOne_Project_Presentation.pdf](JobOne_Project_Presentation.pdf)** | PDF | **8-Slide Comprehensive Presentation** with in-depth technical breakdowns and system specifications. |
-| **[JobOne_Project_Presentation.pptx](JobOne_Project_Presentation.pptx)** | PPTX | Fully editable 16:9 widescreen PowerPoint version of the comprehensive 8-slide deck. |
-| **[documentation/simple_presentation.html](documentation/simple_presentation.html)** | HTML | Source responsive HTML/CSS slide deck with print-to-PDF formatting. |
-
----
 
 ## 📂 Project Directory Structure
 
