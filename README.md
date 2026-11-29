@@ -26,7 +26,7 @@ Designed with a **Gold + Black + White design language**, JobOne features full s
   - [AI & Document Intelligence](#-ai--document-intelligence)
 - [System Architecture](#-system-architecture)
 - [Technology Stack](#-technology-stack)
-- [Project Presentation Deliverables](#-project-presentation-deliverables)
+- [Architectural Diagrams (ER & DFD)](#-architectural-diagrams-er--dfd)
 - [Project Directory Structure](#-project-directory-structure)
 - [Setup & Installation](#-setup--installation)
   - [Prerequisites](#prerequisites)
@@ -128,56 +128,339 @@ Designed with a **Gold + Black + White design language**, JobOne features full s
 
 ---
 
+## 📐 Architectural Diagrams (ER & DFD)
+
+The complete enterprise system architecture, database relationships, and multi-tier data flow workflows are fully documented and available in high-resolution (**300 DPI, up to ~8K canvas**) in the [`JobOne_Diagrams/`](JobOne_Diagrams/) folder:
+
+| Diagram File | Resolution | Description |
+| :--- | :--- | :--- |
+| **[`JobOne_ER_Diagram.png`](JobOne_Diagrams/JobOne_ER_Diagram.png)** | 7770 × 5070 px | Complete MongoDB Mongoose ERD: All 10 collections, PKs, FKs, field types, 2dsphere geo-indexes, compound unique constraints, and cardinalities ($1:1$, $1:N$, $M:N$). |
+| **[`JobOne_DFD_Level_0.png`](JobOne_Diagrams/JobOne_DFD_Level_0.png)** | 7170 × 4770 px | DFD Level 0 Context Diagram: System boundary, Candidate, Employer, Admin, Google OAuth 2.0, Brevo/Nodemailer, AWS S3, and Gemini AI interactions. |
+| **[`JobOne_DFD_Level_1.png`](JobOne_Diagrams/JobOne_DFD_Level_1.png)** | 7770 × 5070 px | DFD Level 1 System Process Diagram: 8 decomposed core processes (`1.0`–`8.0`), 9 MongoDB data stores (`D1`–`D9`), and internal information pipelines. |
+| **[`JobOne_DFD_Level_2.png`](JobOne_Diagrams/JobOne_DFD_Level_2.png)** | 7770 × 5070 px | DFD Level 2 Master Workflow: Comprehensive overview integrating Auth Staging, ATS Application Pipeline, and Job Requisition Moderation. |
+| **[`JobOne_DFD_Authentication_Workflow.png`](JobOne_Diagrams/JobOne_DFD_Authentication_Workflow.png)** | 7170 × 4470 px | DFD Level 2 Detailed Workflow A: Staged pre-registration (`PendingRegistration` TTL index), bcrypt-hashed OTP delivery, dual-token Google OAuth, and JWT issuance. |
+| **[`JobOne_DFD_Job_Application_Workflow.png`](JobOne_Diagrams/JobOne_DFD_Job_Application_Workflow.png)** | 7170 × 4470 px | DFD Level 2 Detailed Workflow B: Geospatial discovery, duplicate application guard, recruiter ATS pipeline review, S3 presigned resume access, and reschedule requests. |
+| **[`JobOne_DFD_Job_Posting_Workflow.png`](JobOne_Diagrams/JobOne_DFD_Job_Posting_Workflow.png)** | 7170 × 4470 px | DFD Level 2 Detailed Workflow C: Corporate KYC gating, Gemini AI job specification generator, 24 industry taxonomy validation, GeoJSON Point encoding, and Admin audit queues. |
+| **[`JobOne_Diagram_Notes.md`](JobOne_Diagrams/JobOne_Diagram_Notes.md)** | Technical Spec | In-depth architectural companion guide detailing entity models, attributes, relationships, DFD processes, and security protocols. |
+
+---
 
 ## 📂 Project Directory Structure
 
 ```text
 jobone/
-├── backend/                       # Node.js + Express 5 Backend API
-│   ├── src/
-│   │   ├── configs/               # MongoDB connection (Mongoose)
-│   │   ├── controllers/           # REST Controllers
-│   │   │   ├── adminControllers.js        # Governance, KYC audit, Excel exports
-│   │   │   ├── aiControllers.js           # Gemini AI resume parsing & job generator
-│   │   │   ├── aiChatControllers.js       # Live AI career chatbot
-│   │   │   ├── applicationControllers.js  # ATS pipeline & interview scheduler
-│   │   │   ├── employerControllers.js     # Corporate registration & candidate search
-│   │   │   ├── jobsControllers.js         # Geospatial job search & CRUD
-│   │   │   └── userControllers.js         # Candidate auth, profile & document vault
-│   │   ├── middleware/            # JWT authorization, rate limiters, error handlers
-│   │   ├── models/                # Mongoose schemas (User, Employer, Job, Application)
-│   │   ├── routes/                # Express endpoint routers
-│   │   ├── utils/                 # Validators, Brevo email dispatcher, token helpers
-│   │   └── index.js               # Express application entrypoint
-│   └── package.json
+├── JobOne_Diagrams/                       # High-resolution architectural ER & DFD diagrams (300 DPI)
+│   ├── JobOne_DFD_Authentication_Workflow.png # Level 2 DFD: Staged pre-registration & OTP auth workflow
+│   ├── JobOne_DFD_Job_Application_Workflow.png# Level 2 DFD: Geospatial discovery & ATS candidate pipeline
+│   ├── JobOne_DFD_Job_Posting_Workflow.png    # Level 2 DFD: KYC gating, AI job drafting & admin audit
+│   ├── JobOne_DFD_Level_0.png             # Level 0 Context Diagram: System boundary & external cloud entities
+│   ├── JobOne_DFD_Level_1.png             # Level 1 System Process Diagram: 8 core processes & 9 data stores
+│   ├── JobOne_DFD_Level_2.png             # Level 2 Master Workflow: 3-tier combined workflow dashboard
+│   ├── JobOne_Diagram_Notes.md            # Comprehensive architectural documentation & schema specification
+│   └── JobOne_ER_Diagram.png              # Complete Entity-Relationship Diagram: All 10 MongoDB collections
 │
-├── frontend/                      # React 19 + Vite 7 Single Page Application
-│   ├── src/
-│   │   ├── assets/                # Brand illustrations, video assets
-│   │   ├── components/            # Reusable UI components
-│   │   │   ├── GoogleAuthButton.jsx       # Theme-matching Google OAuth button
-│   │   │   ├── NavBar.jsx                 # Responsive navbar with theme switcher
-│   │   │   ├── LocationPicker.jsx         # Leaflet interactive map picker
-│   │   │   └── ...                        # Modals, guards, layout containers
-│   │   ├── context/               # Protected action & state contexts
-│   │   ├── pages/                 # Candidate, Employer & Admin views
-│   │   ├── routes/                # Context providers (Theme, Auth, Router)
-│   │   ├── App.jsx                # Code-split routing table
-│   │   ├── main.jsx               # Client bootstrap & Axios interceptors
-│   │   └── index.css              # Centralized Gold/Dark/Light design tokens
-│   ├── src-tauri/                 # Tauri 2.x native desktop & Android configuration
-│   ├── vite.config.js             # Vite build & proxy settings
-│   └── package.json
+├── backend/                               # Node.js + Express 5 Backend REST API
+│   ├── .env                               # Local environment variables
+│   ├── .env.example                       # Environment variable templates
+│   ├── .gitignore                         # Backend git ignore rules
+│   ├── BackendReadme.md                   # Backend architecture documentation
+│   ├── package.json                       # Backend scripts & dependency manifests (Express 5, Mongoose 8)
+│   ├── package-lock.json
+│   └── src/
+│       ├── check_user.js                  # Database diagnostic & user verification utility
+│       ├── index.js                       # Express app entrypoint, reverse proxy trust & Helmet COOP config
+│       ├── migrate_taxonomy.js            # Automated migration script for 24 industry taxonomies
+│       ├── seed.js                        # Database seeder for industries, categories & initial data
+│       ├── unfreeze_user.js               # Administrative utility to unfreeze accounts
+│       ├── configs/
+│       │   └── db.js                      # MongoDB Atlas Mongoose connection pool
+│       ├── constants/
+│       │   └── taxonomy.js                # Official 24-industry taxonomy & sector classification constants
+│       ├── controllers/                   # RESTful API business logic controllers
+│       │   ├── adminControllers.js        # Governance, KYC document review, account freeze & Excel export
+│       │   ├── aiChatControllers.js       # Real-time Gemini AI career assistant & chat handler
+│       │   ├── aiControllers.js           # Gemini AI resume parsing, job description generation & match scoring
+│       │   ├── applicationControllers.js  # ATS pipeline, status transitions & interview reschedule handler
+│       │   ├── contactControllers.js      # Public feedback, inquiry collection & admin resolution
+│       │   ├── employerControllers.js     # Recruiter onboarding, corporate profile & candidate skill search
+│       │   ├── imageControllers.js        # File and media asset stream controller
+│       │   ├── jobsControllers.js         # Geospatial $nearSphere radius queries, job CRUD & applicant metrics
+│       │   └── userControllers.js         # Candidate auth, dual-flow Google OAuth, profile & S3 document vault
+│       ├── middleware/                    # HTTP middleware & security interceptors
+│       │   ├── auditlogger.js             # User action telemetry & audit trail logger
+│       │   ├── authorization.js           # JWT Bearer token authentication & candidate/admin role validation
+│       │   ├── constants.js               # Middleware constants & status codes
+│       │   ├── employercheck.js           # Employer authentication, KYC verification & freeze guards
+│       │   ├── errorhandler.js            # Centralized asynchronous error handler & HTTP status mapper
+│       │   └── rateLimiter.js             # express-rate-limit definitions (auth, OTP resend/verify, AI chat)
+│       ├── models/                        # Mongoose schemas & MongoDB database collections
+│       │   ├── activity.js                # User telemetry & audit event schema (Activity)
+│       │   ├── admin.js                   # Platform governance RBAC schema (Admin: superAdmin, employerAdmin, jobseekerAdmin)
+│       │   ├── applications.js            # ATS job application schema with unique compound index (Application)
+│       │   ├── contacted.js               # Inquiries, feedback & bug report schema (Contact)
+│       │   ├── employer.js                # Corporate & individual recruiter KYC profile schema (Employer)
+│       │   ├── jobs.js                    # Job requisition schema with 2dsphere location index (Job)
+│       │   ├── pendingRegistration.js     # Pre-verification staging schema with 600s TTL index (PendingRegistration)
+│       │   ├── userVerification.js        # Candidate OTP verification & password reset tokens (UserOTP)
+│       │   ├── users.js                   # Candidate profile, skills, education, experience & S3 document vault (User)
+│       │   └── verification.js            # Employer OTP verification & password reset tokens (OTP)
+│       ├── routes/                        # Express route routers
+│       │   ├── adminRoutes.js             # /admin - Moderation, KYC review, user freeze & Excel data exports
+│       │   ├── aiRoutes.js                # /ai - Resume parser, job generator, recommendation & chatbot
+│       │   ├── applicationRoutes.js       # /applications - Application submission, ATS status & rescheduling
+│       │   ├── contactRoutes.js           # /contact - Inquiries and feedback submission endpoints
+│       │   ├── employerRoutes.js          # /employer - Recruiter auth, corporate profile, KYC & candidate search
+│       │   ├── imageRoutes.js             # /image - Media streaming and delivery endpoints
+│       │   ├── jobsRoutes.js              # /jobs - Geospatial search, taxonomy counts, CRUD & applicant lists
+│       │   └── userRoutes.js              # /user - Candidate auth, OTP verification, profile & S3 presigned URLs
+│       └── utils/                         # Helper utilities & background dispatchers
+│           ├── activitytrigger.js         # Async activity logger trigger
+│           ├── emailVerification.js       # HTML email generator for 6-digit cryptographic OTPs
+│           ├── sendEmail.js               # Brevo (Sendinblue) API & SMTP email transmission utility
+│           └── validators.js              # express-validator request rules & validation chains
 │
-├── documentation/                 # Technical documentation & presentation sources
-│   ├── generate_simple_presentation.py    # Automated PDF/PPTX slide builder
-│   ├── simple_presentation.html           # 7-slide simplified HTML deck
-│   ├── JobOne_Simple_Presentation.pdf     # 7-slide presentation PDF
-│   └── JobOne_Simple_Presentation.pptx    # 7-slide presentation PPTX
+├── frontend/                              # React 19 + Vite 7 Single Page Application & Tauri Client
+│   ├── .env                               # Local frontend environment variables
+│   ├── .env.example                       # Frontend environment template
+│   ├── .gitignore                         # Frontend git ignore rules
+│   ├── eslint.config.js                   # ESLint configuration
+│   ├── FrontendReadme.md                  # Frontend development documentation
+│   ├── index.html                         # HTML5 root template with preconnect Google font hints
+│   ├── jobone-release.keystore            # Android release signing keystore
+│   ├── package.json                       # Frontend dependencies (React 19, Tailwind v4, Framer Motion)
+│   ├── package-lock.json
+│   ├── README.md                          # Frontend component overview
+│   ├── vercel.json                        # Vercel deployment & SPA routing rewrites
+│   ├── vite.config.js                     # Vite 7 build configuration, proxy rules & Tailwind plugin
+│   ├── public/                            # Static web assets
+│   │   ├── JobOneLogo.png                 # Official brand logo
+│   │   ├── robots.txt                     # Search engine crawler policies
+│   │   ├── video.mp4                      # Hero background presentation video
+│   │   └── vite.svg
+│   ├── src/                               # Application source code
+│   │   ├── App.css                        # Global layout overrides & typography rules
+│   │   ├── App.jsx                        # Code-split routing table & protected route wrappers
+│   │   ├── index.css                      # Centralized design tokens (Gold, Dark & Light theme CSS variables)
+│   │   ├── main.jsx                       # Client bootstrap, Axios interceptors & GoogleOAuthProvider
+│   │   ├── assets/                        # Illustrations, videos & visual media
+│   │   │   ├── backgroundImage.png
+│   │   │   ├── herovideo.mp4
+│   │   │   ├── jobs-png-image.jpg
+│   │   │   ├── login.jpg
+│   │   │   ├── register.jpg
+│   │   │   └── skyscrapers.jpg
+│   │   ├── components/                    # Modular, reusable UI components
+│   │   │   ├── admin/                     # Enterprise Admin Console components
+│   │   │   │   ├── AdminActivityFeed.jsx          # Live administrative telemetry stream
+│   │   │   │   ├── AdminActivityWorkspace.jsx     # Full audit workspace & activity inspector
+│   │   │   │   ├── AdminAnalyticsView.jsx         # System-wide metrics, growth rates & KPI trends
+│   │   │   │   ├── AdminAuditDetailDrawer.jsx     # Side drawer for deep audit record inspection
+│   │   │   │   ├── AdminAuditLogsView.jsx         # Searchable, filterable security audit log
+│   │   │   │   ├── AdminChartPanel.jsx            # Interactive charts for registration & jobs analytics
+│   │   │   │   ├── AdminCommandPalette.jsx        # Quick-access command palette (Ctrl+K)
+│   │   │   │   ├── AdminConfirmDialog.jsx         # Modal for destructive actions (freeze/reject)
+│   │   │   │   ├── AdminDataTable.jsx             # High-density data table with sorting & pagination
+│   │   │   │   ├── AdminEmployerDetailDrawer.jsx  # Side drawer for employer KYC document audit
+│   │   │   │   ├── AdminExportCentre.jsx          # Multi-collection Excel (.xlsx) export center
+│   │   │   │   ├── AdminJobDetailDrawer.jsx       # Side drawer for job moderation & approval
+│   │   │   │   ├── AdminKPISection.jsx            # Executive overview KPI summary grid
+│   │   │   │   ├── AdminLayout.jsx                # Responsive admin frame (sidebar + topbar + outlet)
+│   │   │   │   ├── AdminLogoutModal.jsx           # Secure administrative session termination modal
+│   │   │   │   ├── AdminNotificationsModal.jsx    # Real-time admin system alerts modal
+│   │   │   │   ├── AdminNotificationsView.jsx     # Full notifications history & resolution panel
+│   │   │   │   ├── AdminSettingsModal.jsx         # Quick-launch platform preferences modal
+│   │   │   │   ├── AdminSettingsView.jsx          # Platform configuration & RBAC role manager
+│   │   │   │   ├── AdminSidebar.jsx               # Dark/Gold enterprise navigation sidebar
+│   │   │   │   ├── AdminStatCard.jsx              # Micro-metric stat card with trend indicator
+│   │   │   │   ├── AdminTopbar.jsx                # Global search, profile badge & quick actions
+│   │   │   │   ├── AdminUserDetailDrawer.jsx      # Candidate profile & credential document inspector
+│   │   │   │   ├── KPIWidgetCard.jsx              # Expandable executive KPI card
+│   │   │   │   ├── KPIWidgetExpandedModal.jsx     # Modal displaying detailed metric charts
+│   │   │   │   └── KPIWidgetSparkline.jsx         # SVG sparkline component for real-time rates
+│   │   │   ├── candidate/                 # Candidate Portal components
+│   │   │   │   ├── CandidateLayout.jsx            # Candidate workspace layout wrapper
+│   │   │   │   ├── CandidateLogoutModal.jsx       # Candidate logout confirmation modal
+│   │   │   │   ├── CandidateSidebar.jsx           # Candidate portal navigation menu
+│   │   │   │   ├── CandidateTopbar.jsx            # Candidate header bar with notifications
+│   │   │   │   ├── SavedJobsDrawer.jsx            # Slide-out drawer for bookmarked jobs
+│   │   │   │   └── resume/                        # Advanced Interactive Resume Builder suite
+│   │   │   │       ├── ResumeATSAnalyzerModal.jsx     # Gemini AI-powered ATS resume score inspector
+│   │   │   │       ├── ResumeConstants.js             # Initial state, section types & sample presets
+│   │   │   │       ├── ResumeEditorPanel.jsx          # Multi-section dynamic form editor panel
+│   │   │   │       ├── ResumeJobMatcherModal.jsx      # Match analysis comparing CV against target job
+│   │   │   │       ├── ResumePreviewEngine.jsx        # Real-time multi-template resume preview engine
+│   │   │   │       ├── ResumeSyncModal.jsx            # Auto-fill profile from parsed resume data
+│   │   │   │       ├── ResumeTemplates.jsx            # Professional, Modern & Creative CV layout templates
+│   │   │   │       └── ResumeWorkspaceToolbar.jsx     # Resume export, zoom & action controls
+│   │   │   ├── employer/                  # Employer ATS Portal components
+│   │   │   │   ├── EmployerLayout.jsx             # Recruiter workspace layout with navigation
+│   │   │   │   ├── EmployerLogoutModal.jsx        # Employer logout confirmation modal
+│   │   │   │   ├── EmployerSidebar.jsx            # Corporate ATS portal sidebar
+│   │   │   │   └── EmployerTopbar.jsx             # Recruiter header bar with quick job creation
+│   │   │   ├── employer-home/             # Employer public marketing sections
+│   │   │   │   ├── EmployerBenefits.jsx           # Zero-commission & direct hiring value propositions
+│   │   │   │   ├── EmployerCTA.jsx                # Employer call-to-action banner
+│   │   │   │   ├── EmployerFeatures.jsx           # ATS, candidate search & automated screening features
+│   │   │   │   ├── EmployerHero.jsx               # Recruiter landing hero with metric counters
+│   │   │   │   └── EmployerWorkflow.jsx           # Step-by-step employer hiring process guide
+│   │   │   ├── home/                      # Public Candidate marketing sections
+│   │   │   │   ├── BrowseByLocation.jsx           # Top cities & regional employment hub links
+│   │   │   │   ├── CandidateBenefits.jsx          # Verified employers & zero-fee guarantees
+│   │   │   │   ├── CandidateCTA.jsx               # Candidate registration banner
+│   │   │   │   ├── CandidateHero.jsx              # Public candidate hero with search bar
+│   │   │   │   ├── CandidatePlatformTools.jsx     # Resume builder & salary insights tool highlights
+│   │   │   │   ├── HeroStatusPanel.jsx            # Live dynamic platform counter panel
+│   │   │   │   ├── UniversalCTA.jsx               # Dual-persona candidate/employer CTA
+│   │   │   │   ├── UniversalHero.jsx              # Universal adaptive landing hero
+│   │   │   │   ├── UniversalPlatformTools.jsx     # Interactive platform feature cards
+│   │   │   │   └── VerifiedEmployersShowcase.jsx  # Verified enterprise corporate logo showcase
+│   │   │   ├── shared/                    # Cross-cutting landing & layout sections
+│   │   │   │   ├── AudienceStatsBar.jsx           # Real-time talent & job posting metric bar
+│   │   │   │   ├── FeatureGrid.jsx                # Grid highlight of platform capabilities
+│   │   │   │   ├── HeroBackgroundVideo.jsx        # Full-bleed responsive video player with fallback
+│   │   │   │   └── SectionHeader.jsx              # Standardized gold-accented section headers
+│   │   │   ├── ui/                        # Reusable foundational design system atoms
+│   │   │   │   ├── ConfirmDialog.jsx              # Confirmation modal with danger & gold accents
+│   │   │   │   ├── Container.jsx                  # Standard responsive page container
+│   │   │   │   ├── Drawer.jsx                     # Animated slide-in side drawer
+│   │   │   │   ├── IconButton.jsx                 # Accessible icon button with tooltips
+│   │   │   │   ├── index.js                       # UI component barrel exports
+│   │   │   │   ├── Modal.jsx                      # Accessible modal dialog with backdrop blur
+│   │   │   │   ├── Pagination.jsx                 # Accessible pagination controls
+│   │   │   │   ├── SearchField.jsx                # Styled search input with debouncing & icons
+│   │   │   │   ├── SectionHeading.jsx             # Typography component for section titles
+│   │   │   │   ├── Skeleton.jsx                   # Shimmer loading skeleton placeholders
+│   │   │   │   └── Tabs.jsx                       # Tab switcher with active gold indicators
+│   │   │   ├── AdminProtectedRoute.jsx    # Route guard enforcing active admin authentication
+│   │   │   ├── ApplicationDetailsModal.jsx# Recruiter modal inspecting full applicant resume & answers
+│   │   │   ├── ApplyModal.jsx             # Quick-apply modal with screening questions
+│   │   │   ├── AuthLayout.jsx             # Split-screen responsive layout for login/signup pages
+│   │   │   ├── BackgroundJoin.jsx         # Decorative background mesh
+│   │   │   ├── ChatWidgets.jsx            # Floating Gemini AI conversational assistant widget
+│   │   │   ├── CompanyCard.jsx            # Public employer card with hiring status & job count
+│   │   │   ├── CompanyDisplay.jsx         # Grid display of top hiring companies
+│   │   │   ├── CourseSuggestionsDropdown.jsx # Predictive course & degree selector
+│   │   │   ├── CTA.jsx                    # Standard call-to-action block
+│   │   │   ├── ElasticTitleDropdown.jsx   # Dynamic autocomplete for job titles & roles
+│   │   │   ├── EmployerProtectedRoute.jsx # Route guard enforcing active employer JWT session
+│   │   │   ├── FeaturedJobs.jsx           # Curated list of high-priority job openings
+│   │   │   ├── Footer.jsx                 # Global multi-column responsive footer
+│   │   │   ├── GlobalNotificationPopup.jsx# Toast notification system
+│   │   │   ├── GoogleAuthButton.jsx       # Theme-matching Google OAuth button (Dark/Light/Default)
+│   │   │   ├── Hero.jsx                   # Core landing hero
+│   │   │   ├── JobCategories.jsx          # Grid of 24 industry categories with live job counts
+│   │   │   ├── JobConfirmModal.jsx        # Confirmation modal before job publishing
+│   │   │   ├── JobDetailsModal.jsx        # Quick-preview modal for job details
+│   │   │   ├── JobPreviewCard.jsx         # Modern card for job cards across search & feeds
+│   │   │   ├── JobsAroundMe.jsx           # Location-aware job recommendations within radius
+│   │   │   ├── LanguageSuggestionsDropdown.jsx# Autocomplete dropdown for spoken/written languages
+│   │   │   ├── LiveTicker.jsx             # Rolling ticker displaying live platform hires
+│   │   │   ├── LocationPicker.jsx         # Interactive Leaflet map with reverse geocoding
+│   │   │   ├── LogoJobOne.jsx             # Scalable vector logo component
+│   │   │   ├── MobileBottomNav.jsx        # Mobile bottom navigation bar with active highlights
+│   │   │   ├── MobileHeroBg.jsx           # Optimized background rendering for mobile devices
+│   │   │   ├── NavBar.jsx                 # Global responsive navbar with theme toggle & auth state
+│   │   │   ├── NetworkBackground.jsx      # Canvas animated particle background
+│   │   │   ├── ProcessBento.jsx           # Bento-grid visual guide of JobOne workflow
+│   │   │   ├── ProtectedActionToast.jsx   # Warning toast when unauthenticated users click actions
+│   │   │   ├── ProtectedAuthModal.jsx     # Modal prompting unauthenticated users to Sign In
+│   │   │   ├── ProtectedRoute.jsx         # Route guard for candidate-only pages
+│   │   │   ├── RecommendedJobs.jsx        # Gemini AI-matched recommendations based on skills
+│   │   │   ├── RoleMismatchModal.jsx      # Guard modal when user attempts cross-role action
+│   │   │   ├── SkillSuggestionsDropdown.jsx# Predictive autocomplete for technical & soft skills
+│   │   │   ├── Testimonials.jsx           # User reviews and hiring partner testimonials
+│   │   │   └── VideoSection.jsx           # Video player section showcasing platform highlights
+│   │   ├── config/
+│   │   │   └── api.js                     # Centralized Axios base URL configuration & endpoints
+│   │   ├── constants/
+│   │   │   └── taxonomy.js                # Frontend mirror of 24 official industry taxonomies
+│   │   ├── context/
+│   │   │   └── ProtectedActionContext.jsx # Interceptor context enforcing auth for protected actions
+│   │   ├── data/
+│   │   │   └── skillsByTitle.js           # Comprehensive dictionary mapping job titles to skills
+│   │   ├── pages/                         # Application route view components
+│   │   │   ├── candidate/                 # Candidate-specific views
+│   │   │   │   ├── CandidateCompanies.jsx     # Directory of hiring companies for logged-in users
+│   │   │   │   └── CandidateJobs.jsx          # Job search & filtering workspace for candidates
+│   │   │   ├── About.jsx                  # About JobOne, mission, leadership & vision
+│   │   │   ├── AdminDashboard.jsx         # Unified Admin console (Executive overview & tabs)
+│   │   │   ├── AdminJobseekerView.jsx     # Admin detailed inspector for individual candidate
+│   │   │   ├── AdminLogin.jsx             # Secure administrative login portal
+│   │   │   ├── ApplicantDetails.jsx       # Recruiter deep-dive into applicant profile & answers
+│   │   │   ├── Applicants.jsx             # Candidate list for a specific employer job
+│   │   │   ├── ApplyPage.jsx              # Dedicated application submission page with screening
+│   │   │   ├── CompanyProfile.jsx         # Public corporate profile with active job listings
+│   │   │   ├── Contact.jsx                # Contact us form, bug reporting & customer inquiries
+│   │   │   ├── CreateJob.jsx              # Multi-step job posting wizard with Gemini AI assistant
+│   │   │   ├── EditJob1.jsx               # Job requisition edit & update form
+│   │   │   ├── EditProfile.jsx            # Candidate profile editor (skills, bio, links)
+│   │   │   ├── EditProfile2.jsx           # Candidate profile editor (work experience & projects)
+│   │   │   ├── EmployerAdminView.jsx      # Admin detailed inspector for employer KYC & jobs
+│   │   │   ├── EmployerAnalytics.jsx      # Recruiter analytics (views, applications, hiring funnel)
+│   │   │   ├── EmployerCandidateSearch.jsx# Recruiter talent discovery tool with skill filtering
+│   │   │   ├── EmployerDashboard.jsx      # Recruiter command center with ATS status counters
+│   │   │   ├── EmployerDOC.css            # Styles for employer KYC document uploads
+│   │   │   ├── EmployerDOC.jsx            # Employer KYC document manager (GST, PAN, Trade License)
+│   │   │   ├── EmployerEditProfile.jsx    # Corporate profile editor (branding, overview, website)
+│   │   │   ├── EmployerEditProfile2.jsx   # Corporate address, office coordinates & map picker
+│   │   │   ├── EmployerInterviews.jsx     # Recruiter interview calendar & rescheduling manager
+│   │   │   ├── EmployerJobDetails.jsx     # Recruiter view of posted job details & metrics
+│   │   │   ├── EmployerMyCandidates.jsx   # Recruiter unified talent pipeline & candidate CRM
+│   │   │   ├── EmployerOTP.jsx            # Employer 6-digit email OTP verification page
+│   │   │   ├── EmployerProfile.jsx        # Recruiter preview of own public corporate profile
+│   │   │   ├── EmployerRegister.jsx       # Employer corporate registration form
+│   │   │   ├── EmployerRegisterOption.jsx # Selection between Company and Individual Recruiter
+│   │   │   ├── EmployerTeam.jsx           # Recruiter team members & collaborator management
+│   │   │   ├── EmployersHome.jsx          # Public landing page tailored for employers
+│   │   │   ├── ExploreCompanies.jsx       # Public directory of verified hiring companies
+│   │   │   ├── ForgotPassword.jsx         # Multi-role password reset request page
+│   │   │   ├── Home.jsx                   # Main public landing page (Candidate & Employer tabs)
+│   │   │   ├── JobAdminView.jsx           # Admin detailed inspection & moderation view of job
+│   │   │   ├── JobApplicants.jsx          # Recruiter applicant tracking view for a specific job
+│   │   │   ├── Jobs.jsx                   # Public job search & discovery page
+│   │   │   ├── JobseekerDOC.jsx           # Candidate credential & document vault (S3 uploads)
+│   │   │   ├── Login.jsx                  # Unified login portal (Candidate & Employer tabs)
+│   │   │   ├── MyApplications.jsx         # Candidate live application tracking telemetry dashboard
+│   │   │   ├── NotFound.jsx               # 404 error page with navigation shortcuts
+│   │   │   ├── Profile.jsx                # Candidate comprehensive profile preview
+│   │   │   ├── PublicProfile.jsx          # Shareable public profile link for candidate
+│   │   │   ├── RecommendedJobs.jsx        # Candidate AI-recommended jobs feed
+│   │   │   ├── Register.jsx               # Registration portal chooser
+│   │   │   ├── ResumeBuilder.jsx          # Full-screen interactive resume builder & ATS previewer
+│   │   │   ├── Services.jsx               # Platform services & premium recruitment features
+│   │   │   ├── TestLocation.jsx           # Development harness for geolocation testing
+│   │   │   ├── UserDashboard.jsx          # Candidate command center with stats & saved jobs
+│   │   │   ├── UserOTP.jsx                # Candidate 6-digit email OTP verification page
+│   │   │   └── UserRegister.jsx           # Candidate registration form
+│   │   ├── routes/                        # State management & authentication context providers
+│   │   │   ├── AuthContext.jsx            # User authentication state & token persistence
+│   │   │   ├── AuthHome.jsx               # Authenticated home routing resolver
+│   │   │   └── Context.jsx                # Global AppContext (Theme switcher, Auth state & tokens)
+│   │   ├── userdashboard/                 # Candidate dashboard sub-components
+│   │   │   ├── FeaturedJobs.jsx           # Dashboard featured jobs slider
+│   │   │   ├── Hero.jsx                   # Dashboard personalized greeting hero
+│   │   │   ├── HeroRain.scss              # Visual styling for dashboard particle animations
+│   │   │   └── JobCategories.jsx          # Quick-filter category carousel
+│   │   └── utils/                         # Client utility libraries
+│   │       ├── apiCache.js                # In-memory and session storage API response caching
+│   │       └── pendingActionHandler.js    # Resumes interrupted actions post-authentication
+│   └── src-tauri/                         # Tauri 2.x cross-platform native compilation harness
+│       ├── .gitignore
+│       ├── 2                              # Tauri build flag
+│       ├── build.rs                       # Rust build script
+│       ├── Cargo.lock
+│       ├── Cargo.toml                     # Rust package manifest & Tauri v2 dependencies
+│       ├── tauri.conf.json                # App window, bundle identifier & permission config
+│       ├── capabilities/
+│       │   └── default.json               # Tauri v2 security capabilities (network, geolocation)
+│       ├── icons/                         # Multi-resolution icons for Windows, macOS, Linux, Android
+│       ├── src/
+│       │   ├── lib.rs                     # Tauri plugin initialization & entry handler
+│       │   └── main.rs                    # Native binary entrypoint
+│       └── gen/android/                   # Android Studio native harness (Gradle, Kotlin, Manifest)
 │
-├── JobOne_Simple_Presentation.pdf # Root copy of 5-7 min presentation PDF
-├── JobOne_Simple_Presentation.pptx# Root copy of 5-7 min presentation PPTX
-└── README.md
+├── environmentDetails.md                  # Comprehensive environment & credentials audit documentation
+└── README.md                              # Primary project documentation & architecture guide
 ```
 
 ---
@@ -297,4 +580,4 @@ npm run dev
 * **License:** [ISC License](LICENSE)
 
 ---
-*For a quick walkthrough of the project, refer to the [JobOne Simple Presentation (PDF)](JobOne_Simple_Presentation.pdf) or the editable [PowerPoint Presentation (PPTX)](JobOne_Simple_Presentation.pptx).*
+*For detailed architectural specifications, database schemas, and data flow models, refer to the high-resolution diagrams and technical companion in the [`JobOne_Diagrams/`](JobOne_Diagrams/) directory.*
