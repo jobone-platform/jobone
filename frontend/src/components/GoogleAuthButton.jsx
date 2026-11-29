@@ -1,15 +1,14 @@
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import { useNavigate, useLocation } from "react-router-dom";
-import { useGoogleLogin } from "@react-oauth/google";
+import { GoogleLogin } from "@react-oauth/google";
 import axios from "axios";
 import { Loader2 } from "lucide-react";
 import { API_BASE_URL } from "../config/api";
-import { useAuth } from "../routes/Context";
+import { useAuth, useTheme } from "../routes/Context";
 import { handlePostAuthRedirection } from "../utils/pendingActionHandler";
 
 /**
  * Official Google Multi-colour "G" Vector Icon
- * Uses official brand specifications for red, yellow, green, and blue segments.
  */
 export function GoogleIcon({ className = "w-4 h-4 shrink-0" }) {
   return (
@@ -44,11 +43,11 @@ export function GoogleIcon({ className = "w-4 h-4 shrink-0" }) {
  */
 export function AuthDivider({ text = "or continue with", className = "my-6" }) {
   return (
-    <div className={`relative ${className} text-center`}>
+    <div className={`relative ${className} text-center select-none`}>
       <div className="absolute inset-0 flex items-center" aria-hidden="true">
         <div className="w-full border-t border-[var(--theme-border)]" />
       </div>
-      <span className="relative px-3 bg-[var(--theme-bg)] text-[11px] font-semibold uppercase tracking-wider text-[var(--theme-text-subtle)]">
+      <span className="relative px-3.5 bg-[var(--theme-bg)] text-[11px] font-semibold uppercase tracking-wider text-[var(--theme-text-subtle)]">
         {text}
       </span>
     </div>
@@ -56,17 +55,20 @@ export function AuthDivider({ text = "or continue with", className = "my-6" }) {
 }
 
 /**
- * Enhanced Google Authentication Button
- * Fully matches the JobOne Gold + Dark + Light theme design system.
- * 100% responsive, beautiful hover animations, tactile press state.
+ * Premium Google Authentication Component for JobOne
+ *
+ * Implements the official Google Identity Services credential flow.
+ * - Extracts valid Google ID Token (JWT) directly via GoogleLogin credential response.
+ * - Enforces zero CSS breakage / zero white box artifacts by respecting Google's internal layout.
+ * - Seamlessly adapts to Dark, Light, and Default themes with gold hover accents.
+ * - Fully responsive across mobile (320px+), tablet, and desktop viewports.
  *
  * @param {"candidate"|"employer"|"user"} role - Target identity portal
- * @param {"login"|"register"} mode - "login" -> "Sign in with Google", "register" -> "Continue with Google"
+ * @param {"login"|"register"} mode - "login" -> "Sign in with Google", "register" -> "Sign up with Google"
  * @param {Function} [onSuccess] - Optional callback with payload data after successful login
  * @param {Function} [onError] - Optional callback with error string
  * @param {boolean} [disabled] - External disabled state
  * @param {string} [className] - Additional Tailwind classes
- * @param {string} [label] - Optional custom label override
  */
 export default function GoogleAuthButton({
   role = "candidate",
@@ -75,24 +77,42 @@ export default function GoogleAuthButton({
   onError,
   disabled = false,
   className = "",
-  label,
 }) {
   const navigate = useNavigate();
   const location = useLocation();
   const { loginUser, loginEmployer } = useAuth();
+  const { resolvedTheme } = useTheme();
   const [isLoading, setIsLoading] = useState(false);
+  const [buttonWidth, setButtonWidth] = useState("340");
 
   const isEmployer = role === "employer";
-  const defaultLabel =
-    mode === "register" ? "Continue with Google" : "Sign in with Google";
-  const buttonText = label || defaultLabel;
 
-  const handleGoogleSuccess = async (tokenResponse) => {
+  // Dynamic responsive width calculation fitting Google GSI boundaries (200px - 400px)
+  useEffect(() => {
+    const computeWidth = () => {
+      const screenWidth = typeof window !== "undefined" ? window.innerWidth : 380;
+      if (screenWidth < 360) {
+        setButtonWidth("280");
+      } else if (screenWidth < 420) {
+        setButtonWidth("320");
+      } else {
+        setButtonWidth("350");
+      }
+    };
+
+    computeWidth();
+    window.addEventListener("resize", computeWidth);
+    return () => window.removeEventListener("resize", computeWidth);
+  }, []);
+
+  // Handle successful Google Identity Services credential response
+  const handleCredentialResponse = async (credentialResponse) => {
     if (isLoading || disabled) return;
-    const token = tokenResponse?.access_token || tokenResponse?.credential;
-    if (!token) {
+
+    const idToken = credentialResponse?.credential;
+    if (!idToken || typeof idToken !== "string" || idToken.trim().split(".").length !== 3) {
       if (onError) {
-        onError("Google authentication did not return a valid credential. Please try again.");
+        onError("Google authentication did not provide a valid ID token credential. Please try again.");
       }
       return;
     }
@@ -106,10 +126,9 @@ export default function GoogleAuthButton({
         : `${API_BASE_URL}/user/google-login`;
 
       const { data } = await axios.post(endpoint, {
-        token: token,
-        access_token: token,
-        idToken: token,
-        credential: token,
+        idToken: idToken.trim(),
+        token: idToken.trim(),
+        credential: idToken.trim(),
       });
 
       if (isEmployer) {
@@ -133,7 +152,7 @@ export default function GoogleAuthButton({
       console.error("Google Auth Backend Error:", err);
       const errorMsg =
         err.response?.data?.message ||
-        "Google authentication failed. Please check your credentials and try again.";
+        "Google authentication failed. Please check your account and try again.";
       if (onError) {
         onError(errorMsg);
       }
@@ -142,48 +161,12 @@ export default function GoogleAuthButton({
     }
   };
 
-  const handleGoogleError = (errorResponse) => {
+  // Handle Google popup errors or user cancellation
+  const handleGoogleError = () => {
     setIsLoading(false);
-    console.warn("Google OAuth Trigger Error:", errorResponse);
+    console.warn("Google Sign-In popup closed or failed.");
     if (onError) {
-      if (errorResponse?.error === "popup_closed_by_user") {
-        onError("Google Sign-In was cancelled.");
-      } else if (errorResponse?.error === "access_denied") {
-        onError("Google Sign-In access was denied.");
-      } else {
-        onError("Google authentication encountered an error. Please try again.");
-      }
-    }
-  };
-
-  const handleNonOAuthError = (nonOAuthError) => {
-    setIsLoading(false);
-    console.warn("Google Non-OAuth Error:", nonOAuthError);
-    if (onError) {
-      if (nonOAuthError?.type === "popup_closed") {
-        onError("Google Sign-In window was closed before completion.");
-      } else if (nonOAuthError?.type === "popup_failed_to_open") {
-        onError("Popup was blocked by your browser. Please allow popups for Google authentication.");
-      } else {
-        onError("Google authentication could not be completed. Please try again.");
-      }
-    }
-  };
-
-  const triggerLogin = useGoogleLogin({
-    onSuccess: handleGoogleSuccess,
-    onError: handleGoogleError,
-    onNonOAuthError: handleNonOAuthError,
-  });
-
-  const handleClick = (e) => {
-    e.preventDefault();
-    if (disabled || isLoading) return;
-    try {
-      triggerLogin();
-    } catch (err) {
-      console.error("Trigger Google Login error:", err);
-      if (onError) onError("Failed to launch Google authentication.");
+      onError("Google Sign-In was cancelled or failed to open. Please check popup permissions and try again.");
     }
   };
 
@@ -200,26 +183,34 @@ export default function GoogleAuthButton({
   }
 
   return (
-    <button
-      type="button"
-      onClick={handleClick}
-      disabled={disabled || isLoading}
-      aria-label={buttonText}
-      className={`group relative w-full py-3 sm:py-3.5 px-4 rounded-xl font-semibold text-xs sm:text-sm tracking-wide transition-all duration-200 shadow-xs flex items-center justify-center gap-3 cursor-pointer select-none border bg-[var(--theme-surface-elevated)] hover:bg-[var(--theme-surface-hover)] border-[var(--theme-border)] hover:border-[var(--theme-gold)] text-[var(--theme-text)] hover:shadow-[0_0_18px_rgba(212,175,55,0.14)] hover:scale-[1.008] active:scale-[0.99] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-gold)] focus-visible:ring-offset-2 disabled:opacity-50 disabled:cursor-not-allowed disabled:pointer-events-none ${className}`}
-    >
-      {isLoading ? (
-        <>
-          <Loader2 className="w-4 h-4 animate-spin text-[var(--theme-gold)] shrink-0" />
-          <span className="text-[var(--theme-text-muted)] font-medium">Connecting to Google...</span>
-        </>
-      ) : (
-        <>
-          <div className="flex items-center justify-center w-5 h-5 shrink-0 transition-transform duration-200 group-hover:scale-110">
-            <GoogleIcon className="w-4.5 h-4.5" />
+    <div className={`relative w-full flex flex-col items-center justify-center ${className}`}>
+      {/* Outer Card: Gold-themed, perfectly centered, rounded corners */}
+      <div
+        className={`w-full max-w-[380px] p-1.5 sm:p-2 rounded-2xl border transition-all duration-300 flex flex-col items-center justify-center bg-[var(--theme-surface-elevated)] border-[var(--theme-border)] hover:border-[var(--theme-gold)] shadow-xs hover:shadow-[0_0_20px_rgba(212,175,55,0.12)] ${
+          disabled || isLoading ? "pointer-events-none opacity-60" : ""
+        }`}
+      >
+        {isLoading ? (
+          <div className="w-full py-2.5 px-4 rounded-xl flex items-center justify-center gap-2.5 text-xs font-semibold text-[var(--theme-text-muted)] animate-pulse">
+            <Loader2 className="w-4 h-4 animate-spin text-[var(--theme-gold)] shrink-0" />
+            <span>Connecting to Google Workspace...</span>
           </div>
-          <span className="truncate">{buttonText}</span>
-        </>
-      )}
-    </button>
+        ) : (
+          <div className="w-full flex justify-center items-center overflow-hidden rounded-xl">
+            <GoogleLogin
+              onSuccess={handleCredentialResponse}
+              onError={handleGoogleError}
+              theme={resolvedTheme === "light" ? "outline" : "filled_black"}
+              size="large"
+              shape="rectangular"
+              text={mode === "register" ? "signup_with" : "signin_with"}
+              width={buttonWidth}
+              logo_alignment="left"
+              useOneTap={false}
+            />
+          </div>
+        )}
+      </div>
+    </div>
   );
 }

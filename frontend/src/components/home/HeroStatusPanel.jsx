@@ -251,18 +251,10 @@ export default function HeroStatusPanel({ className = "" }) {
             {/* Header */}
             <div className="flex items-center justify-between gap-3 pb-2.5 border-b border-[var(--theme-border)] shrink-0">
               <div>
-                <span className="text-[11px] font-bold uppercase tracking-wider text-[var(--theme-gold)] flex items-center gap-1.5">
-                  <Sparkles className="w-3 h-3 text-[var(--theme-gold)]" aria-hidden="true" />
-                  Candidate Career Center
-                </span>
                 <h3 className="text-base sm:text-lg font-bold text-[var(--theme-text)] mt-0.5">
                   Opportunity Index
                 </h3>
               </div>
-              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-semibold bg-[var(--theme-gold-surface)] text-[var(--theme-gold)] border border-[var(--theme-gold-border)] shrink-0">
-                <ShieldCheck className="w-3.5 h-3.5 text-[var(--theme-gold)]" aria-hidden="true" />
-                <span>Verified Direct</span>
-              </span>
             </div>
 
             {/* Candidate Details: 4 Information Cards (2x2 Grid) */}
@@ -411,18 +403,10 @@ export default function HeroStatusPanel({ className = "" }) {
             {/* Header */}
             <div className="flex items-center justify-between gap-3 pb-2.5 border-b border-[var(--theme-border)] shrink-0">
               <div>
-                <span className="text-[11px] font-bold uppercase tracking-wider text-[var(--theme-gold)] flex items-center gap-1.5">
-                  <Sparkles className="w-3 h-3 text-[var(--theme-gold)]" aria-hidden="true" />
-                  Hiring Team Workspace
-                </span>
                 <h3 className="text-base sm:text-lg font-bold text-[var(--theme-text)] mt-0.5">
                   Employer Recruitment
                 </h3>
               </div>
-              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-semibold bg-[var(--theme-gold-surface)] text-[var(--theme-gold)] border border-[var(--theme-gold-border)] shrink-0">
-                <CheckCircle2 className="w-3.5 h-3.5 text-[var(--theme-gold)]" aria-hidden="true" />
-                <span>Verified Enterprise</span>
-              </span>
             </div>
 
             {/* Employer Details: 4 Information Cards (2x2 Grid Matching Candidate Height) */}

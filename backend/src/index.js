@@ -37,6 +37,8 @@ app.use(express.urlencoded({ extended: true, limit: "2mb" }));
 
 // Environment-aware CORS configuration
 const defaultAllowedOrigins = [
+  "http://localhost:1420",
+  "http://127.0.0.1:1420",
   "http://localhost:5173",
   "http://localhost:3000",
   "http://localhost:4173",
