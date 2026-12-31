@@ -160,7 +160,7 @@ export default function EmployerHero() {
                     className="inline-flex items-center justify-center gap-2 px-4 py-3 min-h-[44px] rounded-xl bg-transparent hover:bg-[var(--theme-surface)] border border-[var(--theme-border)] text-[var(--theme-text-muted)] hover:text-[var(--theme-text)] font-semibold text-sm transition"
                   >
                     <LogIn className="w-4 h-4" aria-hidden="true" />
-                    <span>Sign In</span>
+                    <span>Login</span>
                   </Link>
                 </>
               )}

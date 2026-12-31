@@ -30,6 +30,12 @@ import CompanyDisplay from "./CompanyDisplay";
 import ApplyModal from "./ApplyModal";
 import { API_BASE_URL } from "../config/api";
 import { useProtectedAction } from "../context/ProtectedActionContext";
+import { useAuth } from "../routes/Context";
+import {
+  MIN_PROFILE_COMPLETION_TO_APPLY,
+  PROFILE_COMPLETION_ERROR,
+  syncProfileCompletionToStorage,
+} from "../utils/profileCompletion";
 
 export default function JobDetailsModal({ job, onClose }) {
   const navigate = useNavigate();
@@ -37,6 +43,9 @@ export default function JobDetailsModal({ job, onClose }) {
   const [isSaved, setIsSaved] = useState(false);
   const [saveLoading, setSaveLoading] = useState(false);
   const [copyNotice, setCopyNotice] = useState(false);
+  const [candidateCompletion, setCandidateCompletion] = useState(null);
+  const { executeProtectedAction, saveJobWithAuth } = useProtectedAction();
+  const { user, token, role } = useAuth();
 
   useEffect(() => {
     document.body.style.overflow = "hidden";
@@ -50,7 +59,43 @@ export default function JobDetailsModal({ job, onClose }) {
     };
   }, [onClose]);
 
+  // Fetch accurate live completion percentage for logged-in candidate
+  useEffect(() => {
+    const isCandidate = role === "jobseeker" || role === "candidate";
+    if (!isCandidate || !token) {
+      setCandidateCompletion(null);
+      return;
+    }
+    const uid = user?.userId || user?.id || user?.user?.id || user?.user?._id || user?._id;
+    if (!uid) return;
+
+    if (typeof user?.profileCompletion === "number") {
+      setCandidateCompletion(user.profileCompletion);
+    }
+
+    let cancelled = false;
+    axios
+      .get(`${API_BASE_URL}/user/${uid}`, {
+        headers: { Authorization: `Bearer ${token}` },
+      })
+      .then(({ data }) => {
+        if (cancelled) return;
+        const result = syncProfileCompletionToStorage(data);
+        if (result) setCandidateCompletion(result.score);
+      })
+      .catch(() => {});
+
+    return () => {
+      cancelled = true;
+    };
+  }, [role, token, user]);
+
   if (!job) return null;
+
+  const isCandidateBelowThreshold =
+    (role === "jobseeker" || role === "candidate") &&
+    candidateCompletion !== null &&
+    candidateCompletion < MIN_PROFILE_COMPLETION_TO_APPLY;
 
   const renderArray = (val) => {
     if (!val) return "Not specified";
@@ -72,8 +117,6 @@ export default function JobDetailsModal({ job, onClose }) {
 
   const validFeatures =
     job.jobFeatures?.filter((f) => f && typeof f === "string" && f.trim() !== "") || [];
-
-  const { executeProtectedAction, saveJobWithAuth } = useProtectedAction();
 
   const handleShare = async () => {
     const url = `${window.location.origin}/apply/${job._id}`;
@@ -100,8 +143,8 @@ export default function JobDetailsModal({ job, onClose }) {
     executeProtectedAction({
       action: "apply",
       requiredRole: "jobseeker",
-      title: "Sign in to apply for this job",
-      subtitle: `Create a candidate profile or sign in to submit your verified application for ${job.title}.`,
+      title: "Login to apply for this job",
+      subtitle: `Create a candidate profile or login to submit your verified application for ${job.title}.`,
       resourceId: job._id,
       resourceData: job,
       returnUrl: window.location.pathname + window.location.search,
@@ -115,8 +158,8 @@ export default function JobDetailsModal({ job, onClose }) {
     executeProtectedAction({
       action: "apply",
       requiredRole: "jobseeker",
-      title: "Sign in to apply for this job",
-      subtitle: `Create a candidate profile or sign in to submit your verified application for ${job.title}.`,
+      title: "Login to apply for this job",
+      subtitle: `Create a candidate profile or login to submit your verified application for ${job.title}.`,
       resourceId: job._id,
       resourceData: job,
       returnUrl: `/apply/${job._id}`,
@@ -605,6 +648,27 @@ export default function JobDetailsModal({ job, onClose }) {
           </div>
 
           {/* --- FOOTER ACTION BAR --- */}
+          {isCandidateBelowThreshold && (
+            <div
+              role="alert"
+              className="px-4 sm:px-6 py-3 bg-amber-500/10 border-t border-[var(--theme-gold-border)] flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs shrink-0"
+            >
+              <span className="font-semibold text-[var(--theme-gold)]">
+                {PROFILE_COMPLETION_ERROR} (Currently {candidateCompletion}%)
+              </span>
+              <button
+                type="button"
+                onClick={() => {
+                  onClose();
+                  navigate("/editprofile");
+                }}
+                className="px-3.5 py-1.5 rounded-lg bg-[var(--theme-gold)] text-black font-bold text-xs self-start sm:self-auto cursor-pointer hover:opacity-90"
+              >
+                Complete Profile
+              </button>
+            </div>
+          )}
+
           <footer className="p-4 sm:p-6 bg-surface-2/60 border-t border-border flex items-center justify-between shrink-0">
             <button
               type="button"
@@ -618,7 +682,8 @@ export default function JobDetailsModal({ job, onClose }) {
               <button
                 type="button"
                 onClick={handleFullPageApply}
-                className="hidden sm:inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl border border-border text-foreground/80 hover:text-foreground hover:bg-surface-2 text-xs font-semibold transition-colors cursor-pointer"
+                disabled={isCandidateBelowThreshold}
+                className="hidden sm:inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl border border-border text-foreground/80 hover:text-foreground hover:bg-surface-2 text-xs font-semibold transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
               >
                 <span>Full Application Page</span>
                 <ExternalLink size={13} />
@@ -627,10 +692,11 @@ export default function JobDetailsModal({ job, onClose }) {
               <button
                 type="button"
                 onClick={handleApplyClick}
-                className="px-6 sm:px-8 py-2.5 sm:py-3 rounded-xl bg-[var(--theme-gold)] text-black font-bold text-xs sm:text-sm flex items-center gap-2 hover:bg-[var(--theme-gold-bright)] active:scale-[0.99] transition shadow-md cursor-pointer"
+                disabled={isCandidateBelowThreshold}
+                className="px-6 sm:px-8 py-2.5 sm:py-3 rounded-xl bg-[var(--theme-gold)] text-black font-bold text-xs sm:text-sm flex items-center gap-2 hover:bg-[var(--theme-gold-bright)] active:scale-[0.99] transition shadow-md cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
               >
                 <Send size={15} className="text-black" />
-                <span>Apply for Position</span>
+                <span>Apply Now</span>
               </button>
             </div>
           </footer>

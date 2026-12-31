@@ -2,6 +2,7 @@ import express from "express";
 import { registerEmployer,loginEmployer,verifyOTP,resendOTP,cancelEmployerRegistration,checkEmployerEligibility,searchCandidatesBySkills,getMyCandidates, getPublicEmployerProfile ,updateEmployerProfile,getPresignedUploadUrl,saveDocumentKey,googleLoginEmployer,getViewableDocumentUrl,getDownloadableDocumentUrl, forgotPasswordEmployer, resetPasswordEmployer, getEmployerProfilePicUploadUrl, getExploreEmployers} from "../controllers/employerControllers.js";
 import { getEmployerCreatedJobs } from "../controllers/jobsControllers.js";
 import { body } from 'express-validator';
+import { validatePhone } from '../utils/validators.js';
 import {protect} from "../middleware/authorization.js";
 import { protectEmployer } from "../middleware/employercheck.js";
 
@@ -11,7 +12,16 @@ const rules = [
   body('name', 'Name is required (2-80 characters)').not().isEmpty().trim().isLength({ min: 2, max: 80 }),
   body('email', 'A valid email is required').isEmail().normalizeEmail(), 
   body('password', 'Password must be 6+ characters').isLength({ min: 6 }),
-  body('phone', 'Phone number is required').not().isEmpty().trim()
+  body('phone', 'Phone number is required')
+    .not().isEmpty()
+    .trim()
+    .custom((value, { req }) => {
+      const check = validatePhone(value, req.body?.countryCode);
+      if (!check.isValid) {
+        throw new Error(check.message);
+      }
+      return true;
+    })
 ];
 
 

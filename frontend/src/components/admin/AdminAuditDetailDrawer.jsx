@@ -178,7 +178,7 @@ export default function AdminAuditDetailDrawer({ event, isOpen, onClose }) {
                       to={event.targetLink}
                       className="px-3 py-1.5 rounded-lg bg-[var(--theme-text)] text-[var(--theme-bg)] text-xs font-mono font-bold hover:opacity-90 transition-opacity flex items-center justify-center gap-1.5 shadow-xs"
                     >
-                      <span>Open Associated Dossier</span>
+                      <span>Open Related Record</span>
                       <ExternalLink size={13} />
                     </Link>
                   </div>

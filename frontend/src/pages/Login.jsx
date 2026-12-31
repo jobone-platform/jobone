@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from "react";
 import { Link, useNavigate, useLocation } from "react-router-dom";
 import axios from "axios";
-import { Eye, EyeOff, User, Building2, Shield, Lock, Mail, ArrowRight } from "lucide-react";
+import { Eye, EyeOff, User, Building2, Lock, Mail, ArrowRight } from "lucide-react";
 import { API_BASE_URL } from "../config/api";
 import { useAuth } from "../routes/Context";
 import AuthLayout from "../components/AuthLayout";
@@ -137,8 +137,8 @@ export default function Login() {
       title="Welcome Back"
       subtitle={
         activeTab === "user"
-          ? "Sign in to search verified positions and track applications"
-          : "Sign in to manage active job requisitions and review candidate pools"
+          ? "Login to search verified positions and track applications"
+          : "Login to manage active job requisitions and review candidate pools"
       }
       badge="Career Workspace Authentication"
       roleType={activeTab}
@@ -243,10 +243,10 @@ export default function Login() {
           className="w-full py-3.5 rounded-xl bg-[var(--theme-gold)] hover:bg-[var(--theme-gold-bright)] text-black font-bold text-xs sm:text-sm tracking-wide transition-all shadow-sm flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 hover:scale-[1.01] active:scale-[0.99]"
         >
           {loading ? (
-            <span>Signing in...</span>
+            <span>Logging in...</span>
           ) : (
             <>
-              <span>Sign In to {activeTab === "employer" ? "Employer Dashboard" : "Workspace"}</span>
+              <span>Login to {activeTab === "employer" ? "Employer Dashboard" : "Workspace"}</span>
               <ArrowRight className="w-4 h-4 text-black" />
             </>
           )}
@@ -266,7 +266,7 @@ export default function Login() {
       </div>
 
       {/* Sign Up Redirect */}
-      <div className="text-center text-xs text-[var(--theme-text-muted)] space-y-3">
+      <div className="text-center text-sm sm:text-[15px] text-[var(--theme-text-muted)] pt-1">
         <p>
           Don't have an account yet?{" "}
           <Link
@@ -276,17 +276,6 @@ export default function Login() {
             Create an account
           </Link>
         </p>
-
-        {/* Admin Portal Shortcut */}
-        <div className="pt-3 border-t border-[var(--theme-border)]">
-          <Link
-            to="/admin/login"
-            className="inline-flex items-center gap-1.5 text-[11px] text-[var(--theme-text-subtle)] hover:text-[var(--theme-text)] font-medium"
-          >
-            <Shield className="w-3.5 h-3.5 text-amber-500/80" />
-            <span>Administrator Security Console</span>
-          </Link>
-        </div>
       </div>
     </AuthLayout>
   );

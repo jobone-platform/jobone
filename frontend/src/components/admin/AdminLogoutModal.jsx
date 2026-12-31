@@ -94,7 +94,7 @@ export default function AdminLogoutModal({
               <p className="text-xs text-[var(--theme-text-muted)] font-mono mt-1">
                 {exitStep === 1 && "Flushing temporary bearer tokens"}
                 {exitStep === 2 && "Persisting workspace preferences"}
-                {exitStep === 3 && "Navigating to secure admin sign-in gateway"}
+                {exitStep === 3 && "Navigating to secure admin login gateway"}
               </p>
             </div>
 

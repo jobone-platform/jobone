@@ -716,7 +716,7 @@ export default function MyCandidates() {
                           <button
                             onClick={() => setDrawerApp(app)}
                             className="p-1.5 rounded-lg text-foreground/40 hover:text-foreground hover:bg-elevated transition-colors"
-                            title="Quick View Dossier"
+                            title="Quick View Profile"
                           >
                             <Eye size={15} />
                           </button>
@@ -1164,7 +1164,7 @@ export default function MyCandidates() {
                             }
                             className="px-3.5 py-1.5 rounded-xl text-xs font-mono font-bold bg-[var(--theme-gold)] text-black hover:bg-[var(--theme-gold-bright)] transition-all inline-flex items-center gap-1 ml-auto shadow-sm"
                           >
-                            Dossier <ChevronRight size={13} />
+                            Profile <ChevronRight size={13} />
                           </button>
                         </div>
                       </div>
@@ -1626,7 +1626,7 @@ export default function MyCandidates() {
                     }}
                     className="w-full py-2.5 rounded-xl bg-[var(--theme-gold)] text-black font-mono text-xs font-bold hover:bg-[var(--theme-gold-bright)] transition-all flex items-center justify-center gap-1.5 shadow-md hover:shadow-lg"
                   >
-                    Open Candidate Dossier <ChevronRight size={14} />
+                    Open Candidate Profile <ChevronRight size={14} />
                   </button>
                 </div>
               </motion.div>

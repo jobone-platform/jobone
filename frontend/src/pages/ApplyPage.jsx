@@ -25,6 +25,12 @@ import {
 } from "lucide-react";
 import { API_BASE_URL } from "../config/api";
 import { useAuth } from "../routes/Context";
+import {
+  calculateProfileCompletion,
+  MIN_PROFILE_COMPLETION_TO_APPLY,
+  PROFILE_COMPLETION_ERROR,
+  syncProfileCompletionToStorage,
+} from "../utils/profileCompletion";
 
 export default function ApplyPage() {
   const { jobId } = useParams();
@@ -118,6 +124,7 @@ export default function ApplyPage() {
           headers: { Authorization: `Bearer ${activeToken}` },
         });
         setProfile(data);
+        syncProfileCompletionToStorage(data);
       } catch (err) {
         console.error("Failed to fetch candidate profile", err);
       } finally {
@@ -140,10 +147,18 @@ export default function ApplyPage() {
   // Has screening questions flag
   const hasScreeningQuestions = job?.screeningQuestions && job.screeningQuestions.length > 0;
 
+  // Profile completion eligibility (>= 70%)
+  const profileCompletion = useMemo(
+    () => calculateProfileCompletion(profile, user),
+    [profile, user]
+  );
+  const isBelowMinCompletion =
+    !profileLoading && Boolean(profile) && profileCompletion.score < MIN_PROFILE_COMPLETION_TO_APPLY;
+
   // Step Validation logic
   const canProceedFromStep = (step) => {
     if (step === 1) {
-      return true; // Profile review
+      return !isBelowMinCompletion;
     }
     if (step === 2) {
       if (!hasScreeningQuestions) return true;
@@ -162,6 +177,12 @@ export default function ApplyPage() {
 
     if (!activeToken) {
       setSubmissionError("You must be logged in as a candidate to submit your application.");
+      setSubmitting(false);
+      return;
+    }
+
+    if (isBelowMinCompletion) {
+      setSubmissionError(PROFILE_COMPLETION_ERROR);
       setSubmitting(false);
       return;
     }
@@ -251,18 +272,18 @@ export default function ApplyPage() {
 
           <div className="space-y-2">
             <h2 className="text-xl sm:text-2xl font-black text-[var(--theme-text)]">
-              {isEmployer ? "Candidate Account Required" : "Sign in to Apply"}
+              {isEmployer ? "Candidate Account Required" : "Login to Apply"}
             </h2>
             <p className="text-xs text-[var(--theme-text-muted)] leading-relaxed">
               {isEmployer ? (
                 <>
-                  You are currently signed in as an <strong>Employer</strong>. Submitting direct applications to{" "}
+                  You are currently logged in as an <strong>Employer</strong>. Submitting direct applications to{" "}
                   <strong>{job.title}</strong> at <strong>{companyName}</strong> requires an active Candidate account.
                 </>
               ) : (
                 <>
-                  You are viewing the application dossier for <strong>{job.title}</strong> at <strong>{companyName}</strong>.
-                  Please sign in or create your candidate profile to continue.
+                  You are viewing the application details for <strong>{job.title}</strong> at <strong>{companyName}</strong>.
+                  Please login or create your candidate profile to continue.
                 </>
               )}
             </p>
@@ -311,7 +332,7 @@ export default function ApplyPage() {
                   }}
                   className="w-full py-3.5 px-5 rounded-2xl bg-[var(--theme-gold)] hover:bg-[var(--theme-gold-bright)] text-black font-extrabold text-sm tracking-wide transition shadow-md flex items-center justify-center gap-2 cursor-pointer"
                 >
-                  <span>Sign In as Candidate</span>
+                  <span>Login as Candidate</span>
                   <ArrowRight className="w-4 h-4 text-black" />
                 </button>
                 <button
@@ -458,12 +479,53 @@ export default function ApplyPage() {
           <div className="p-6 sm:p-8 rounded-3xl border border-border bg-surface space-y-6 animate-in fade-in duration-200">
             <div>
               <h2 className="text-lg font-bold tracking-tight text-foreground">
-                Step 1: Verify Candidate Dossier
+                Step 1: Review Your Profile
               </h2>
               <p className="text-xs text-muted-foreground mt-0.5">
-                Review your candidate credentials that will be presented to {companyName}.
+                Check your details before sending your application to {companyName}.
               </p>
             </div>
+
+            {isBelowMinCompletion && (
+              <div
+                role="alert"
+                className="p-5 rounded-2xl bg-amber-500/10 border border-[var(--theme-gold-border)] space-y-3"
+              >
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div className="space-y-1">
+                    <h3 className="text-sm font-bold text-[var(--theme-gold)] flex items-center gap-2">
+                      <AlertCircle size={16} className="shrink-0" />
+                      <span>{PROFILE_COMPLETION_ERROR}</span>
+                    </h3>
+                    <p className="text-xs text-muted-foreground">
+                      Your profile is currently{" "}
+                      <strong className="text-foreground">{profileCompletion.score}%</strong> complete.
+                      Reach <strong className="text-foreground">70%</strong> to unlock job applications.
+                    </p>
+                  </div>
+                  <Link
+                    to="/editprofile"
+                    className="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-[var(--theme-gold)] hover:bg-[var(--theme-gold-bright)] text-black font-bold text-xs shrink-0 transition shadow-sm"
+                  >
+                    <span>Complete Profile</span>
+                    <ArrowRight size={14} />
+                  </Link>
+                </div>
+
+                {profileCompletion.missingChecklist.length > 0 && (
+                  <div className="pt-2 border-t border-[var(--theme-gold-border)]/40 flex flex-wrap gap-2">
+                    {profileCompletion.missingChecklist.map((item) => (
+                      <span
+                        key={item.id}
+                        className="px-2.5 py-1 rounded-lg bg-surface text-[11px] font-medium text-muted-foreground border border-border"
+                      >
+                        Missing: {item.label} (+{item.weight}%)
+                      </span>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
 
             {profileLoading ? (
               <div className="py-8 text-center text-xs text-muted-foreground">
@@ -481,7 +543,7 @@ export default function ApplyPage() {
                     </p>
                   </div>
                   <div>
-                    <span className="text-[10px] font-mono uppercase text-muted-foreground">Verified Email</span>
+                    <span className="text-[10px] font-mono uppercase text-muted-foreground">Email Address</span>
                     <p className="text-sm font-bold text-foreground mt-0.5 font-mono truncate">
                       {profile?.email || user?.email || "Email Not Set"}
                     </p>
@@ -489,7 +551,9 @@ export default function ApplyPage() {
                   <div>
                     <span className="text-[10px] font-mono uppercase text-muted-foreground">Contact Phone</span>
                     <p className="text-sm font-bold text-foreground mt-0.5 font-mono">
-                      {profile?.phone || profile?.phoneNumber || "Phone on file"}
+                      {profile?.phone && !profile.phone.startsWith("G-")
+                        ? profile.phone
+                        : profile?.phoneNumber || "Not added yet"}
                     </p>
                   </div>
                 </div>
@@ -524,8 +588,9 @@ export default function ApplyPage() {
             <div className="pt-4 border-t border-border flex justify-end">
               <button
                 type="button"
+                disabled={profileLoading || isBelowMinCompletion}
                 onClick={() => setCurrentStep(2)}
-                className="inline-flex items-center gap-2 px-6 py-2.5 rounded-xl bg-foreground text-background text-xs font-bold hover:opacity-90 transition-opacity"
+                className="inline-flex items-center gap-2 px-6 py-2.5 rounded-xl bg-foreground text-background text-xs font-bold hover:opacity-90 transition-opacity disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
               >
                 Continue to {hasScreeningQuestions ? "Screening Questions" : "Pitch"} <ArrowRight size={14} />
               </button>
@@ -663,7 +728,7 @@ export default function ApplyPage() {
             </div>
 
             <div className="space-y-4">
-              {/* Summary Dossier */}
+              {/* Application Summary */}
               <div className="p-4 rounded-2xl bg-surface-elevated border border-border space-y-2 text-xs">
                 <span className="font-mono uppercase text-muted-foreground font-semibold">Candidate</span>
                 <p className="text-sm font-bold text-foreground">

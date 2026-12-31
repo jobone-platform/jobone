@@ -67,7 +67,7 @@ export default function NavBar() {
     "/employerregisteroption",
     "/forgot-password",
     "/reset-password",
-    "/admin/login",
+    "/admin",
   ].includes(currentPath);
 
   // Dedicated authenticated portal layouts (Admin, Employer Workspace, Candidate Command Center)
@@ -414,7 +414,7 @@ export default function NavBar() {
                 </div>
               </div>
             ) : (
-              /* If Guest: Post a Job Shortcut + Sign In */
+              /* If Guest: Post a Job Shortcut + Login */
               <div className="flex items-center gap-1.5">
                 {/* <button
                   type="button"
@@ -422,7 +422,7 @@ export default function NavBar() {
                     executeProtectedAction({
                       action: "post_job",
                       requiredRole: "employer",
-                      title: "Sign in or create an Employer account to publish job opportunities",
+                      title: "Login or create an Employer account to publish job opportunities",
                       subtitle: "Verified employer credentials are required to post requisitions and manage recruitment.",
                       returnUrl: "/createjob",
                       onExecute: () => navigate("/createjob"),
@@ -437,7 +437,7 @@ export default function NavBar() {
                   to="/login"
                   className="px-4 py-1.5 rounded-full text-xs font-bold bg-[var(--theme-gold)] text-black hover:bg-[var(--theme-gold-bright)] transition shadow-xs whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-gold)]"
                 >
-                  Sign In
+                  Login
                 </Link>
               </div>
             )}
@@ -573,7 +573,7 @@ export default function NavBar() {
                       executeProtectedAction({
                         action: "post_job",
                         requiredRole: "employer",
-                        title: "Sign in or create an Employer account to publish job opportunities",
+                        title: "Login or create an Employer account to publish job opportunities",
                         subtitle: "Verified employer credentials are required to post requisitions and manage recruitment.",
                         returnUrl: "/createjob",
                         onExecute: () => navigate("/createjob"),
@@ -622,7 +622,7 @@ export default function NavBar() {
                     onClick={() => setMobileMenuOpen(false)}
                     className="w-full py-3 min-h-[44px] rounded-2xl font-bold text-sm bg-[var(--theme-gold)] text-black text-center flex items-center justify-center hover:bg-[var(--theme-gold-bright)] transition shadow-sm"
                   >
-                    Sign In
+                    Login
                   </Link>
                 </div>
               )}

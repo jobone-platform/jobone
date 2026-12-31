@@ -32,7 +32,7 @@ const ROLES = [
   {
     id: "Recruiter",
     title: "Recruiter",
-    description: "Pipeline access: review candidate dossiers, update applicant stages, and schedule interviews.",
+    description: "Hiring access: review candidate profiles, update applicant stages, and schedule interviews.",
     badgeClass: "bg-blue-500/10 text-blue-400 border-blue-500/30",
   },
   {

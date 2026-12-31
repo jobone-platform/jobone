@@ -382,7 +382,7 @@ export default function AdminAnalyticsView({
               </span>
             </div>
             <p className="text-[11px] font-mono text-[var(--theme-text-muted)] mt-1">
-              {pendingEmployers.length} compliance dossiers pending review
+              {pendingEmployers.length} verification records pending review
             </p>
           </div>
         </div>

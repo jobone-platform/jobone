@@ -153,7 +153,7 @@ export default function ApplicationDetailsModal({ application, onClose }) {
       color: "bg-surface-elevated text-foreground border-border",
       icon: <Clock size={20} />,
       title: "Application Delivered & Under Review",
-      message: "Your application dossier has been received and is queued for talent review.",
+      message: "Your application has been received and is ready for review.",
     };
   };
 
@@ -412,7 +412,7 @@ export default function ApplicationDetailsModal({ application, onClose }) {
               )}
             </div>
 
-            {/* RIGHT 1 COL: JOB SPECIFICATIONS DOSSIER */}
+            {/* RIGHT 1 COL: JOB SPECIFICATIONS DETAILS */}
             <div className="space-y-4">
               <div className="p-5 rounded-2xl border border-border bg-surface-elevated space-y-4 text-xs">
                 <h4 className="font-bold uppercase tracking-wider text-foreground font-mono text-[11px]">

@@ -44,9 +44,9 @@ export default function Services() {
       badge: "Integrity & Trust",
       title: "Candidate Verification Standard",
       description:
-        "Eliminate resume inflation and qualification fraud. JobOne verifies candidate identities, education credentials, employment history, and technical proficiencies.",
+        "Reduce fake resumes and misleading details. JobOne helps check candidate background, education, work experience, and key skills.",
       features: [
-        "Pre-screened candidate dossiers",
+        "Pre-screened candidate profiles",
         "Document authentication standard",
         "Benchmark skill verification",
         "Zero-bot human review protocols",

@@ -54,7 +54,7 @@ export default function Footer() {
     "/employerregisteroption",
     "/forgot-password",
     "/reset-password",
-    "/admin/login",
+    "/admin",
   ].includes(currentPath);
 
   // Dedicated authenticated portal layouts (Admin, Employer Workspace, Candidate Command Center)
@@ -232,8 +232,8 @@ export default function Footer() {
                       executeProtectedAction({
                         action: "resume_builder",
                         requiredRole: "jobseeker",
-                        title: "Sign in to access ATS Resume Builder",
-                        subtitle: "Create a candidate profile or sign in to build and analyze formatted resumes.",
+                        title: "Login to access ATS Resume Builder",
+                        subtitle: "Create a candidate profile or login to build and analyze formatted resumes.",
                         returnUrl: "/resume-builder",
                         onExecute: () => navigate("/resume-builder"),
                       });
@@ -250,8 +250,8 @@ export default function Footer() {
                       executeProtectedAction({
                         action: "applications",
                         requiredRole: "jobseeker",
-                        title: "Sign in to view Application Tracking",
-                        subtitle: "Create a candidate account or sign in to track your submissions and interview schedules.",
+                        title: "Login to view Application Tracking",
+                        subtitle: "Create a candidate account or login to track your submissions and interview schedules.",
                         returnUrl: "/myapplications",
                         onExecute: () => navigate("/myapplications"),
                       });
@@ -286,7 +286,7 @@ export default function Footer() {
                       executeProtectedAction({
                         action: "post_job",
                         requiredRole: "employer",
-                        title: "Sign in or create an Employer account to publish job opportunities",
+                        title: "Login or create an Employer account to publish job opportunities",
                         subtitle: "Verified employer credentials are required to post requisitions and manage recruitment.",
                         returnUrl: "/createjob",
                         onExecute: () => navigate("/createjob"),
@@ -304,7 +304,7 @@ export default function Footer() {
                       executeProtectedAction({
                         action: "search_candidates",
                         requiredRole: "employer",
-                        title: "Sign in to access Candidate Talent Search",
+                        title: "Login to access Candidate Talent Search",
                         subtitle: "Verified employer credentials are required to search candidate databases.",
                         returnUrl: "/candidates",
                         onExecute: () => navigate("/candidates"),
@@ -330,7 +330,7 @@ export default function Footer() {
                       executeProtectedAction({
                         action: "employer_portal",
                         requiredRole: "employer",
-                        title: "Sign in to access Employer Recruitment Console",
+                        title: "Login to access Employer Recruitment Console",
                         subtitle: "Verified employer credentials are required to view dashboard telemetry and pipeline analytics.",
                         returnUrl: "/employerdashboard",
                         onExecute: () => navigate("/employerdashboard"),
@@ -422,7 +422,7 @@ export default function Footer() {
                     to="/login"
                     className="text-[var(--theme-text-muted)] hover:text-[var(--theme-text)] transition-colors inline-block"
                   >
-                    Account Sign In
+                    Account Login
                   </Link>
                 </li>
                 <li>

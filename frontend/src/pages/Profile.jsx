@@ -50,6 +50,23 @@ import {
   FaFilePdf,
 } from "react-icons/fa";
 import CandidateLayout from "../components/candidate/CandidateLayout";
+import SkillSelector from "../components/candidate/SkillSelector";
+import {
+  calculateProfileCompletion,
+  syncProfileCompletionToStorage,
+  MIN_PROFILE_COMPLETION_TO_APPLY,
+  PROFILE_COMPLETION_ERROR,
+} from "../utils/profileCompletion";
+import {
+  JOB_ROLE_OPTIONS,
+  POPULAR_CITIES,
+  EDUCATION_LEVELS,
+  getDegreesForLevel,
+  getSpecializationsForDegree,
+  YEAR_OPTIONS,
+  formatMonthYear,
+  formatExperienceDuration,
+} from "../data/educationCatalog";
 
 export default function Profile() {
   const navigate = useNavigate();
@@ -73,9 +90,6 @@ export default function Profile() {
   const [activeModal, setActiveModal] = useState(null);
   const [modalData, setModalData] = useState({});
   const [modalIndex, setModalIndex] = useState(-1); // -1 = new, >= 0 = editing existing
-
-  // Inline Quick Skill Input State
-  const [newSkillInput, setNewSkillInput] = useState("");
 
   const showToast = (msg) => {
     setToastMessage(msg);
@@ -138,9 +152,9 @@ export default function Profile() {
         education: safeList(data.education?.length ? data.education : data.resumeData?.education),
         projects: safeList(data.projects?.length ? data.projects : data.resumeData?.projects),
         certifications: safeList(data.certifications?.length ? data.certifications : data.resumeData?.certifications),
-        volunteering: safeList(data.volunteering?.length ? data.volunteering : data.resumeData?.volunteering),
         portfolioLinks: safeList(data.portfolioLinks),
       });
+      syncProfileCompletionToStorage(data);
     } catch (error) {
       console.error("Error fetching candidate profile:", error);
       showToast("Unable to load candidate profile. Please check connection.");
@@ -197,12 +211,20 @@ export default function Profile() {
       }));
 
       // Update localStorage so AuthContext stays in sync
+      syncProfileCompletionToStorage(data);
       if (stored) {
         try {
           const parsed = JSON.parse(stored);
           localStorage.setItem(
             "userInfo",
-            JSON.stringify({ ...parsed, ...data, token })
+            JSON.stringify({
+              ...parsed,
+              ...data,
+              profileCompletion: data.profileCompletion,
+              isVerifiedStatus: data.isVerifiedStatus,
+              isProfileComplete: data.isProfileComplete,
+              token,
+            })
           );
         } catch (_err) {
           /* ignore */
@@ -366,18 +388,15 @@ export default function Profile() {
   };
 
   // Skill Handlers
-  const handleAddSkillInline = async (e) => {
-    if (e) e.preventDefault();
-    const trimmed = newSkillInput.trim();
+  const handleAddSkill = async (skillName) => {
+    const trimmed = String(skillName || "").trim();
     if (!trimmed) return;
     const current = profile.skills || [];
-    if (current.includes(trimmed)) {
+    if (current.some((s) => s.toLowerCase() === trimmed.toLowerCase())) {
       showToast("Skill already added.");
-      setNewSkillInput("");
       return;
     }
     const nextSkills = [...current, trimmed];
-    setNewSkillInput("");
     await saveProfileUpdates({ skills: nextSkills }, `Skill "${trimmed}" added`);
   };
 
@@ -389,7 +408,54 @@ export default function Profile() {
   // Modal Open Handlers
   const openModal = (type, data = {}, index = -1) => {
     setActiveModal(type);
-    setModalData({ ...data });
+    if (type === "experience") {
+      const existingRole = data.role || "Software Developer";
+      const isPresetRole = JOB_ROLE_OPTIONS.includes(existingRole);
+      setModalData({
+        company: data.company || "",
+        role: index >= 0 ? (isPresetRole ? existingRole : "Other") : "Software Developer",
+        customRole: index >= 0 && !isPresetRole ? existingRole : "",
+        startDate: data.startDate || "",
+        endDate: data.endDate || "",
+        isCurrent: Boolean(data.isCurrent),
+        duration: data.duration || "",
+        description: data.description || "",
+      });
+    } else if (type === "education") {
+      const level = data.educationLevel || "Undergraduate";
+      const allowedDegrees = getDegreesForLevel(level);
+      const deg = data.degree || allowedDegrees[0] || "B.Tech";
+      const isPresetDeg = allowedDegrees.includes(deg);
+      const resolvedDeg = isPresetDeg ? deg : "Other";
+      const allowedSpecs = getSpecializationsForDegree(resolvedDeg);
+      const spec = data.specialization || allowedSpecs[0] || "";
+      const isPresetSpec = !spec || allowedSpecs.includes(spec);
+      setModalData({
+        educationLevel: level,
+        degree: resolvedDeg,
+        customDegree: !isPresetDeg ? deg : "",
+        specialization: isPresetSpec ? spec : "Other",
+        customSpecialization: !isPresetSpec ? spec : "",
+        institution: data.institution || data.university || "",
+        university: data.university || "",
+        started: data.started || "",
+        ended: data.currentlyStudying ? "" : data.ended || "",
+        currentlyStudying: Boolean(data.currentlyStudying || data.ended === "Present"),
+        CGPA: data.CGPA || "",
+      });
+    } else if (type === "certification") {
+      setModalData({
+        name: data.name || "",
+        issuer: data.issuer || "",
+        issueDate: data.issueDate || "",
+        expirationDate: data.expirationDate || "",
+        credentialId: data.credentialId || "",
+        credentialUrl: data.credentialUrl || data.link || "",
+        year: data.year || data.date || "",
+      });
+    } else {
+      setModalData({ ...data });
+    }
     setModalIndex(index);
   };
 
@@ -401,41 +467,114 @@ export default function Profile() {
     if (activeModal === "summary") {
       await saveProfileUpdates(
         { description: modalData.description || "" },
-        "Executive summary updated"
+        "Profile summary updated"
       );
     } else if (activeModal === "preferences") {
+      const cleanedPin = String(modalData.pincode || "").trim();
+      if (cleanedPin && !/^\d{5,6}$/.test(cleanedPin)) {
+        showToast("PIN Code must be 5 to 6 numeric digits.");
+        return;
+      }
       await saveProfileUpdates(
         {
           title: modalData.title || "",
+          city: modalData.city || "",
+          pincode: cleanedPin,
           location: modalData.location || "",
           gender: modalData.gender || "",
         },
-        "Career profile preferences updated"
+        "Personal details updated"
       );
     } else if (activeModal === "experience") {
-      if (!modalData.company?.trim() || !modalData.role?.trim()) {
-        showToast("Company name and Role title are required.");
+      const finalRole =
+        modalData.role === "Other"
+          ? (modalData.customRole || "").trim()
+          : (modalData.role || "").trim();
+      if (!modalData.company?.trim() || !finalRole) {
+        showToast("Company name and Job Role are required.");
         return;
       }
+      if (!modalData.startDate && !modalData.duration) {
+        showToast("Please select a Start Date.");
+        return;
+      }
+      if (!modalData.isCurrent && modalData.startDate && !modalData.endDate && !modalData.duration) {
+        showToast("Please select an End Date or mark 'Currently working here'.");
+        return;
+      }
+      if (!modalData.isCurrent && modalData.startDate && modalData.endDate) {
+        if (new Date(modalData.endDate) < new Date(modalData.startDate)) {
+          showToast("End Date cannot be earlier than Start Date.");
+          return;
+        }
+      }
+      const nextEntry = {
+        company: modalData.company.trim(),
+        role: finalRole,
+        startDate: modalData.startDate || "",
+        endDate: modalData.isCurrent ? "" : modalData.endDate || "",
+        isCurrent: Boolean(modalData.isCurrent),
+        duration:
+          modalData.startDate
+            ? formatExperienceDuration({
+                startDate: modalData.startDate,
+                endDate: modalData.isCurrent ? "" : modalData.endDate,
+                isCurrent: modalData.isCurrent,
+              })
+            : modalData.duration || "",
+        description: modalData.description || "",
+      };
       const list = [...(profile.experience || [])];
       if (modalIndex >= 0) {
-        list[modalIndex] = modalData;
+        list[modalIndex] = nextEntry;
       } else {
-        list.unshift(modalData);
+        list.unshift(nextEntry);
       }
       await saveProfileUpdates({ experience: list }, "Work experience updated");
     } else if (activeModal === "education") {
-      if (!modalData.degree?.trim() || !modalData.university?.trim()) {
-        showToast("Degree title and University are required.");
+      const finalDegree =
+        modalData.degree === "Other"
+          ? (modalData.customDegree || "").trim()
+          : (modalData.degree || "").trim();
+      const finalSpec =
+        modalData.specialization === "Other"
+          ? (modalData.customSpecialization || "").trim()
+          : (modalData.specialization || "").trim();
+      const inst = (modalData.institution || modalData.university || "").trim();
+      const univ = (modalData.university || modalData.institution || "").trim();
+
+      if (!finalDegree || !inst) {
+        showToast("Degree / Course and Institution / College Name are required.");
         return;
       }
+      if (
+        !modalData.currentlyStudying &&
+        modalData.started &&
+        modalData.ended &&
+        Number(modalData.ended) < Number(modalData.started)
+      ) {
+        showToast("End Year cannot be earlier than Start Year.");
+        return;
+      }
+
+      const nextEntry = {
+        educationLevel: modalData.educationLevel || "Undergraduate",
+        degree: finalDegree,
+        specialization: finalSpec,
+        institution: inst,
+        university: univ,
+        started: modalData.started || "",
+        ended: modalData.currentlyStudying ? "Present" : modalData.ended || "",
+        currentlyStudying: Boolean(modalData.currentlyStudying),
+        CGPA: modalData.CGPA || "",
+      };
       const list = [...(profile.education || [])];
       if (modalIndex >= 0) {
-        list[modalIndex] = modalData;
+        list[modalIndex] = nextEntry;
       } else {
-        list.unshift(modalData);
+        list.unshift(nextEntry);
       }
-      await saveProfileUpdates({ education: list }, "Education history updated");
+      await saveProfileUpdates({ education: list }, "Education updated");
     } else if (activeModal === "project") {
       if (!modalData.title?.trim()) {
         showToast("Project title is required.");
@@ -447,19 +586,38 @@ export default function Profile() {
       } else {
         list.unshift(modalData);
       }
-      await saveProfileUpdates({ projects: list }, "Project showcase updated");
+      await saveProfileUpdates({ projects: list }, "Project updated");
     } else if (activeModal === "certification") {
       if (!modalData.name?.trim()) {
-        showToast("Certification title is required.");
+        showToast("Certification name is required.");
         return;
       }
+      if (modalData.issueDate && modalData.expirationDate) {
+        if (new Date(modalData.expirationDate) < new Date(modalData.issueDate)) {
+          showToast("Expiration Date cannot be earlier than Issue Date.");
+          return;
+        }
+      }
+      const issueYear = modalData.issueDate
+        ? String(new Date(modalData.issueDate).getFullYear())
+        : modalData.year || "";
+      const nextEntry = {
+        name: modalData.name.trim(),
+        issuer: (modalData.issuer || "").trim(),
+        issueDate: modalData.issueDate || "",
+        expirationDate: modalData.expirationDate || "",
+        credentialId: (modalData.credentialId || "").trim(),
+        credentialUrl: (modalData.credentialUrl || "").trim(),
+        link: (modalData.credentialUrl || "").trim(),
+        year: issueYear,
+      };
       const list = [...(profile.certifications || [])];
       if (modalIndex >= 0) {
-        list[modalIndex] = modalData;
+        list[modalIndex] = nextEntry;
       } else {
-        list.unshift(modalData);
+        list.unshift(nextEntry);
       }
-      await saveProfileUpdates({ certifications: list }, "Certification credential updated");
+      await saveProfileUpdates({ certifications: list }, "Certification updated");
     } else if (activeModal === "links") {
       if (!modalData.platform?.trim() || !modalData.url?.trim()) {
         showToast("Platform name and URL are required.");
@@ -471,7 +629,7 @@ export default function Profile() {
       } else {
         list.push(modalData);
       }
-      await saveProfileUpdates({ portfolioLinks: list }, "Portfolio link updated");
+      await saveProfileUpdates({ portfolioLinks: list }, "Profile link updated");
     }
   };
 
@@ -485,80 +643,58 @@ export default function Profile() {
     );
   };
 
-  // Dynamic Profile Strength & Checklist Calculation
+  // Unified Profile Completion Calculation (70% threshold for Verified & Apply)
   const profileAudit = useMemo(() => {
+    const calc = calculateProfileCompletion(profile);
+    const hasRealPhone = Boolean(profile.phone && !String(profile.phone).startsWith("G-"));
     const checks = [
       {
-        id: "identity",
-        label: "Contact & Identity",
-        hint: "Full name and verified email",
-        done: Boolean(profile.name && profile.email),
-        weight: 15,
-        action: () => openModal("preferences", { title: profile.title, location: profile.location, gender: profile.gender }),
+        id: "contact",
+        label: "Contact Info",
+        done: Boolean(profile.name && profile.email && hasRealPhone),
+        action: () => navigate("/editprofile"),
       },
       {
-        id: "photo",
-        label: "Professional Photo",
-        hint: "Upload a clean headshot",
-        done: Boolean(profile.profilePicture),
-        weight: 15,
-        action: () => fileInputRef.current?.click(),
-      },
-      {
-        id: "summary",
-        label: "Executive Summary",
-        hint: "Brief 2-3 sentence overview",
-        done: Boolean(profile.description && profile.description.trim().length >= 25),
-        weight: 15,
+        id: "headline",
+        label: "Profile Summary",
+        done: Boolean(profile.description && profile.description.trim().length > 20),
         action: () => openModal("summary", { description: profile.description }),
       },
       {
         id: "skills",
-        label: "Core Skills (3+)",
-        hint: "Highlight key proficiencies",
+        label: "Skills (Min 3)",
         done: Boolean(profile.skills && profile.skills.length >= 3),
-        weight: 15,
-        action: () => document.getElementById("skill-inline-input")?.focus(),
+        action: () => navigate("/editprofile"),
       },
       {
-        id: "experience",
-        label: "Work Experience",
-        hint: "Add at least one role",
-        done: Boolean(profile.experience && profile.experience.length > 0),
-        weight: 15,
+        id: "history",
+        label: "Experience or Education",
+        done: Boolean(
+          (profile.experience && profile.experience.length > 0) ||
+            (profile.education && profile.education.length > 0)
+        ),
         action: () => openModal("experience"),
       },
       {
-        id: "education",
-        label: "Education Record",
-        hint: "Degree and university details",
-        done: Boolean(profile.education && profile.education.length > 0),
-        weight: 10,
-        action: () => openModal("education"),
-      },
-      {
         id: "resume",
-        label: "ATS Resume / CV",
-        hint: "Active PDF attached",
-        done: Boolean(profile.resume || profile.resumeFileKey),
-        weight: 15,
+        label: "Resume / CV",
+        done: calc.score >= 70 ? true : !calc.missingChecklist.some((c) => c.id === "resume"),
         action: () => navigate("/resume-builder"),
       },
     ];
-
-    const completed = checks.filter((c) => c.done);
-    const score = checks.reduce((acc, c) => (c.done ? acc + c.weight : acc), 0);
+    const completedCount = checks.filter((c) => c.done).length;
     const pendingChecks = checks.filter((c) => !c.done);
-
     return {
-      score: Math.min(score, 100),
-      completedCount: completed.length,
+      score: calc.score,
+      canApply: calc.canApply,
+      isVerifiedStatus: calc.isVerifiedStatus,
+      completedCount,
       totalCount: checks.length,
       checks,
       pendingChecks,
       nextAction: pendingChecks[0] || null,
     };
-  }, [profile]);
+  }, [profile, navigate]);
 
   // Social & Platform Icon Helper
   const getPlatformIcon = (platform = "") => {
@@ -582,16 +718,16 @@ export default function Profile() {
     return (
       <CandidateLayout
         activeTab="profile"
-        title="Candidate Profile"
-        breadcrumbs={[{ label: "Career Workspace", path: "/userdashboard" }, { label: "Candidate Profile" }]}
+        title="My Profile"
+        breadcrumbs={[{ label: "Dashboard", path: "/userdashboard" }, { label: "My Profile" }]}
       >
         <div className="min-h-[60vh] flex flex-col items-center justify-center gap-4">
           <div className="w-12 h-12 rounded-2xl bg-[var(--theme-surface-elevated)] border border-[var(--theme-border)] flex items-center justify-center shadow-xs">
             <Loader2 className="animate-spin text-[var(--theme-accent-silver)]" size={24} />
           </div>
           <div className="text-center">
-            <h3 className="text-sm font-bold text-[var(--theme-text)]">Loading Candidate Profile</h3>
-            <p className="text-xs text-[var(--theme-text-muted)] mt-1">Retrieving verified portfolio and career credentials...</p>
+            <h3 className="text-sm font-bold text-[var(--theme-text)]">Loading My Profile</h3>
+            <p className="text-xs text-[var(--theme-text-muted)] mt-1">Loading your saved profile details...</p>
           </div>
         </div>
       </CandidateLayout>
@@ -601,8 +737,8 @@ export default function Profile() {
   return (
     <CandidateLayout
       activeTab="profile"
-      title="Candidate Profile"
-      breadcrumbs={[{ label: "Career Workspace", path: "/userdashboard" }, { label: "Candidate Profile" }]}
+      title="My Profile"
+      breadcrumbs={[{ label: "Dashboard", path: "/userdashboard" }, { label: "My Profile" }]}
     >
       <div className="pb-16 selection:bg-[var(--theme-text)] selection:text-[var(--theme-bg)] max-w-7xl mx-auto space-y-6">
         
@@ -687,13 +823,15 @@ export default function Profile() {
                     {profile.name || "Candidate Name"}
                   </h1>
 
-                  <span
-                    title="Verified Candidate Profile"
-                    className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[var(--theme-surface-elevated)] text-[var(--theme-text)] border border-[var(--theme-border)] text-[11px] font-semibold"
-                  >
-                    <ShieldCheck size={12} className="text-[var(--theme-accent-silver)]" />
-                    <span>Verified Talent</span>
-                  </span>
+                  {profileAudit.isVerifiedStatus && (
+                    <span
+                      title="Profile is at least 70% complete"
+                      className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 text-[11px] font-bold"
+                    >
+                      <CheckCircle2 size={12} />
+                      <span>Verified</span>
+                    </span>
+                  )}
 
                   <button
                     type="button"
@@ -708,12 +846,12 @@ export default function Profile() {
                     {profile.isPublic !== false ? (
                       <>
                         <Unlock size={11} />
-                        <span>Public Portfolio</span>
+                        <span>Public Profile</span>
                       </>
                     ) : (
                       <>
                         <Lock size={11} />
-                        <span>Private Dossier</span>
+                        <span>Private Profile</span>
                       </>
                     )}
                   </button>
@@ -722,15 +860,23 @@ export default function Profile() {
                 <p className="text-xs sm:text-sm font-medium text-[var(--theme-text-muted)] line-clamp-2 max-w-2xl leading-relaxed">
                   {profile.title ||
                     profile.description?.slice(0, 110) ||
-                    "Professional Talent • Actively exploring career advancement opportunities"}
+                    "Job Seeker • Exploring new opportunities"}
                 </p>
 
                 {/* Contact & Geography Row */}
                 <div className="flex flex-wrap items-center justify-center sm:justify-start gap-2.5 mt-3 text-xs text-[var(--theme-text-muted)]">
-                  {profile.location && (
+                  {(profile.city || profile.pincode) && (
                     <span className="flex items-center gap-1.5 bg-[var(--theme-surface-elevated)] px-2.5 py-1 rounded-lg border border-[var(--theme-border)]">
                       <MapPin size={12} className="text-[var(--theme-accent-silver)] shrink-0" />
-                      <span>{profile.location}</span>
+                      <span>
+                        {[profile.city, profile.pincode].filter(Boolean).join(" - ")}
+                      </span>
+                    </span>
+                  )}
+                  {profile.location && (
+                    <span className="flex items-center gap-1.5 bg-[var(--theme-surface-elevated)] px-2.5 py-1 rounded-lg border border-[var(--theme-border)]">
+                      <MapPin size={12} className="text-[var(--theme-gold)] shrink-0" />
+                      <span>Target: {profile.location}</span>
                     </span>
                   )}
                   {profile.email && (
@@ -772,7 +918,15 @@ export default function Profile() {
 
               <button
                 type="button"
-                onClick={() => openModal("preferences", { title: profile.title, location: profile.location, gender: profile.gender })}
+                onClick={() =>
+                  openModal("preferences", {
+                    title: profile.title,
+                    city: profile.city,
+                    pincode: profile.pincode,
+                    location: profile.location,
+                    gender: profile.gender,
+                  })
+                }
                 className="flex-1 lg:flex-initial py-2 px-3.5 rounded-xl bg-[var(--theme-surface-elevated)] hover:bg-[var(--theme-surface-hover)] text-[var(--theme-text)] font-semibold text-xs flex items-center justify-center gap-1.5 border border-[var(--theme-border-silver)] transition-all cursor-pointer shadow-2xs"
               >
                 <Edit3 size={13} className="text-[var(--theme-accent-silver)]" />
@@ -861,38 +1015,38 @@ export default function Profile() {
               <GraduationCap size={14} className="text-[var(--theme-accent-silver)]" />
             </div>
             <div className="text-base sm:text-lg font-bold text-[var(--theme-text)] truncate">
-              {profile.education?.[0]?.degree || "Degree Pending"}
+              {profile.education?.[0]?.degree || "Not Added"}
             </div>
             <p className="text-[11px] text-[var(--theme-text-subtle)] truncate mt-0.5">
-              {profile.education?.[0]?.university || "Academic accreditation"}
+              {profile.education?.[0]?.institution || profile.education?.[0]?.university || "College / University"}
             </p>
           </div>
 
           {/* Card 3: Skills Count */}
           <div className="bg-[var(--theme-surface)] p-4 rounded-xl border border-[var(--theme-border)] shadow-xs">
             <div className="flex items-center justify-between mb-1">
-              <span className="text-[11px] font-semibold text-[var(--theme-text-muted)] uppercase tracking-wider">Core Skills</span>
+              <span className="text-[11px] font-semibold text-[var(--theme-text-muted)] uppercase tracking-wider">Skills</span>
               <Award size={14} className="text-[var(--theme-accent-silver)]" />
             </div>
             <div className="text-base sm:text-lg font-bold text-[var(--theme-text)]">
-              {profile.skills?.length || 0} Competencies
+              {profile.skills?.length || 0} Skills
             </div>
             <p className="text-[11px] text-[var(--theme-text-subtle)] truncate mt-0.5">
-              {profile.skills?.slice(0, 2).join(", ") || "Technical stack"}
+              {profile.skills?.slice(0, 2).join(", ") || "Add skills to improve matches"}
             </p>
           </div>
 
           {/* Card 4: Employment Preference */}
           <div className="bg-[var(--theme-surface)] p-4 rounded-xl border border-[var(--theme-border)] shadow-xs">
             <div className="flex items-center justify-between mb-1">
-              <span className="text-[11px] font-semibold text-[var(--theme-text-muted)] uppercase tracking-wider">Work Preference</span>
+              <span className="text-[11px] font-semibold text-[var(--theme-text-muted)] uppercase tracking-wider">Target Location</span>
               <Bookmark size={14} className="text-[var(--theme-accent-silver)]" />
             </div>
             <div className="text-base sm:text-lg font-bold text-[var(--theme-text)] truncate">
-              Full-Time / Hybrid
+              {profile.location || "Remote & Flexible"}
             </div>
             <p className="text-[11px] text-[var(--theme-text-subtle)] truncate mt-0.5">
-              {profile.location || "Remote & Flexible"}
+              {profile.city ? `City: ${profile.city}` : "Full-Time / Hybrid"}
             </p>
           </div>
 
@@ -917,9 +1071,9 @@ export default function Profile() {
                   </div>
                   <div>
                     <h2 className="text-sm sm:text-base font-bold text-[var(--theme-text)]">
-                      Executive Summary
+                      About Me
                     </h2>
-                    <p className="text-[11px] text-[var(--theme-text-muted)]">Professional career overview and core value proposition</p>
+                    <p className="text-[11px] text-[var(--theme-text-muted)]">Short summary of your background and skills</p>
                   </div>
                 </div>
 
@@ -1002,10 +1156,10 @@ export default function Profile() {
                           </div>
 
                           <div className="flex items-center gap-2">
-                            {exp.duration && (
+                            {formatExperienceDuration(exp) && (
                               <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[var(--theme-surface)] text-[var(--theme-text-muted)] border border-[var(--theme-border)] text-[11px] font-mono">
                                 <Calendar size={11} className="text-[var(--theme-accent-silver)]" />
-                                <span>{exp.duration}</span>
+                                <span>{formatExperienceDuration(exp)}</span>
                               </span>
                             )}
 
@@ -1055,7 +1209,7 @@ export default function Profile() {
               )}
             </div>
 
-            {/* C. Education & Academics */}
+            {/* C. Education */}
             <div className="bg-[var(--theme-surface)] rounded-2xl p-5 sm:p-6 border border-[var(--theme-border)] shadow-xs">
               <div className="flex items-center justify-between pb-3.5 mb-5 border-b border-[var(--theme-border)]">
                 <div className="flex items-center gap-2.5">
@@ -1064,9 +1218,9 @@ export default function Profile() {
                   </div>
                   <div>
                     <h2 className="text-sm sm:text-base font-bold text-[var(--theme-text)]">
-                      Education & Academics
+                      Education
                     </h2>
-                    <p className="text-[11px] text-[var(--theme-text-muted)]">Degrees, diplomas, and collegiate qualifications</p>
+                    <p className="text-[11px] text-[var(--theme-text-muted)]">Degrees, diplomas, and school qualifications</p>
                   </div>
                 </div>
 
@@ -1089,9 +1243,17 @@ export default function Profile() {
                     >
                       <div>
                         <div className="flex items-start justify-between gap-2">
-                          <h3 className="text-sm font-bold text-[var(--theme-text)]">
-                            {edu.degree || "Degree Title"}
-                          </h3>
+                          <div>
+                            <h3 className="text-sm font-bold text-[var(--theme-text)]">
+                              {edu.degree || "Degree Title"}
+                              {edu.specialization ? ` — ${edu.specialization}` : ""}
+                            </h3>
+                            {edu.educationLevel && (
+                              <span className="inline-block mt-1 px-2 py-0.5 rounded bg-[var(--theme-surface)] border border-[var(--theme-border)] text-[10px] font-medium text-[var(--theme-text-muted)]">
+                                {edu.educationLevel}
+                              </span>
+                            )}
+                          </div>
                           <div className="flex items-center gap-1 shrink-0">
                             <button
                               type="button"
@@ -1113,19 +1275,19 @@ export default function Profile() {
                         </div>
 
                         <p className="text-xs font-semibold text-[var(--theme-text-muted)] mt-1">
-                          {edu.university || "Academic Institution"}
+                          {edu.institution || edu.university || "College / School"}
                         </p>
 
-                        {(edu.started || edu.ended) && (
+                        {(edu.started || edu.ended || edu.currentlyStudying) && (
                           <p className="text-[11px] font-mono text-[var(--theme-accent-silver)] mt-2">
-                            {edu.started} {edu.ended ? `– ${edu.ended}` : ""}
+                            {edu.started || ""} {(edu.currentlyStudying || edu.ended) ? `– ${edu.currentlyStudying ? "Present" : edu.ended}` : ""}
                           </p>
                         )}
                       </div>
 
                       {edu.CGPA && (
                         <div className="mt-3 pt-2 border-t border-[var(--theme-border)] flex items-center justify-between text-[11px] font-mono text-[var(--theme-text-muted)]">
-                          <span>Grade / Performance:</span>
+                          <span>Score / Grade:</span>
                           <span className="font-bold text-[var(--theme-text)]">{edu.CGPA}</span>
                         </div>
                       )}
@@ -1137,7 +1299,7 @@ export default function Profile() {
                   <GraduationCap size={24} className="mx-auto text-[var(--theme-text-subtle)] mb-2" />
                   <p className="text-xs font-semibold text-[var(--theme-text)]">No education records added yet</p>
                   <p className="text-[11px] text-[var(--theme-text-muted)] mt-0.5 max-w-sm mx-auto">
-                    List your degree programmes, certifications, or universities.
+                    Add your school, diploma, or college degree details.
                   </p>
                   <button
                     type="button"
@@ -1150,7 +1312,7 @@ export default function Profile() {
               )}
             </div>
 
-            {/* D. Skills & Technical Expertise */}
+            {/* D. Skills */}
             <div className="bg-[var(--theme-surface)] rounded-2xl p-5 sm:p-6 border border-[var(--theme-border)] shadow-xs">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between pb-3.5 mb-4 border-b border-[var(--theme-border)] gap-2">
                 <div className="flex items-center gap-2.5">
@@ -1159,67 +1321,24 @@ export default function Profile() {
                   </div>
                   <div>
                     <h2 className="text-sm sm:text-base font-bold text-[var(--theme-text)] flex items-center gap-2">
-                      <span>Skills & Technical Stack</span>
+                      <span>Skills</span>
                       <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded-full bg-[var(--theme-surface-elevated)] border border-[var(--theme-border)] text-[var(--theme-text-muted)]">
                         {profile.skills?.length || 0}
                       </span>
                     </h2>
-                    <p className="text-[11px] text-[var(--theme-text-muted)]">Verified competencies used by JobOne ATS algorithms</p>
+                    <p className="text-[11px] text-[var(--theme-text-muted)]">Select skills by category or add custom skills</p>
                   </div>
                 </div>
-
-                {/* Inline Quick Add Skill Input */}
-                <form onSubmit={handleAddSkillInline} className="flex items-center gap-1.5">
-                  <input
-                    id="skill-inline-input"
-                    type="text"
-                    value={newSkillInput}
-                    onChange={(e) => setNewSkillInput(e.target.value)}
-                    placeholder="Add skill (e.g. Next.js)..."
-                    className="px-3 py-1.5 bg-[var(--theme-input-bg)] border border-[var(--theme-border)] rounded-xl text-xs text-[var(--theme-text)] placeholder-[var(--theme-text-subtle)] focus:border-[var(--theme-border-silver)] outline-none transition-colors w-40 sm:w-48"
-                  />
-                  <button
-                    type="submit"
-                    disabled={!newSkillInput.trim() || saving}
-                    title="Add skill tag"
-                    className="p-1.5 rounded-xl bg-[var(--theme-primary-btn-bg)] text-[var(--theme-primary-btn-text)] hover:opacity-90 transition-opacity disabled:opacity-40 cursor-pointer"
-                  >
-                    <Plus size={14} />
-                  </button>
-                </form>
               </div>
 
-              {profile.skills?.length > 0 ? (
-                <div className="flex flex-wrap gap-2">
-                  {profile.skills.map((skill, idx) => (
-                    <span
-                      key={idx}
-                      className="group inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[var(--theme-surface-elevated)] text-[var(--theme-text)] text-xs font-semibold border border-[var(--theme-border)] hover:border-[var(--theme-border-silver)] transition-all shadow-2xs"
-                    >
-                      <span>{skill}</span>
-                      <button
-                        type="button"
-                        onClick={() => handleRemoveSkill(skill)}
-                        title={`Remove ${skill}`}
-                        className="text-[var(--theme-text-subtle)] hover:text-rose-400 transition-colors cursor-pointer"
-                      >
-                        <X size={12} />
-                      </button>
-                    </span>
-                  ))}
-                </div>
-              ) : (
-                <div className="py-6 text-center bg-[var(--theme-surface-elevated)]/30 rounded-xl border border-dashed border-[var(--theme-border)]">
-                  <Award size={24} className="mx-auto text-[var(--theme-text-subtle)] mb-2" />
-                  <p className="text-xs font-semibold text-[var(--theme-text)]">No skills registered</p>
-                  <p className="text-[11px] text-[var(--theme-text-muted)] mt-0.5">
-                    Type a competency in the box above to immediately add it to your dossier.
-                  </p>
-                </div>
-              )}
+              <SkillSelector
+                selectedSkills={profile.skills || []}
+                onAddSkill={handleAddSkill}
+                onRemoveSkill={handleRemoveSkill}
+              />
             </div>
 
-            {/* E. Projects & Case Studies */}
+            {/* E. Projects */}
             <div className="bg-[var(--theme-surface)] rounded-2xl p-5 sm:p-6 border border-[var(--theme-border)] shadow-xs">
               <div className="flex items-center justify-between pb-3.5 mb-5 border-b border-[var(--theme-border)]">
                 <div className="flex items-center gap-2.5">
@@ -1228,9 +1347,9 @@ export default function Profile() {
                   </div>
                   <div>
                     <h2 className="text-sm sm:text-base font-bold text-[var(--theme-text)]">
-                      Projects & Engineering Portfolio
+                      Projects
                     </h2>
-                    <p className="text-[11px] text-[var(--theme-text-muted)]">Code repositories, open-source work, and product builds</p>
+                    <p className="text-[11px] text-[var(--theme-text-muted)]">Apps, websites, or college projects you built</p>
                   </div>
                 </div>
 
@@ -1327,7 +1446,7 @@ export default function Profile() {
               )}
             </div>
 
-            {/* F. Certifications & Badges */}
+            {/* F. Certifications */}
             <div className="bg-[var(--theme-surface)] rounded-2xl p-5 sm:p-6 border border-[var(--theme-border)] shadow-xs">
               <div className="flex items-center justify-between pb-3.5 mb-5 border-b border-[var(--theme-border)]">
                 <div className="flex items-center gap-2.5">
@@ -1336,9 +1455,9 @@ export default function Profile() {
                   </div>
                   <div>
                     <h2 className="text-sm sm:text-base font-bold text-[var(--theme-text)]">
-                      Certifications & Accreditations
+                      Certifications
                     </h2>
-                    <p className="text-[11px] text-[var(--theme-text-muted)]">Industry badges, licenses, and verified skill credentials</p>
+                    <p className="text-[11px] text-[var(--theme-text-muted)]">Certificates, licenses, and completed courses</p>
                   </div>
                 </div>
 
@@ -1348,76 +1467,87 @@ export default function Profile() {
                   className="px-2.5 py-1 rounded-lg bg-[var(--theme-primary-btn-bg)] text-[var(--theme-primary-btn-text)] text-xs font-bold flex items-center gap-1.5 transition-opacity hover:opacity-90 cursor-pointer shadow-2xs"
                 >
                   <Plus size={13} />
-                  <span>Add Badge</span>
+                  <span>Add Certificate</span>
                 </button>
               </div>
 
               {profile.certifications?.length > 0 ? (
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
-                  {profile.certifications.map((cert, idx) => (
-                    <div
-                      key={idx}
-                      className="p-4 rounded-xl bg-[var(--theme-surface-elevated)]/40 border border-[var(--theme-border)] flex items-start justify-between gap-3"
-                    >
-                      <div className="min-w-0 flex-1">
-                        <h3 className="text-sm font-bold text-[var(--theme-text)] truncate">
-                          {cert.name || "Certification"}
-                        </h3>
-                        <p className="text-xs text-[var(--theme-text-muted)] mt-0.5 truncate">
-                          {cert.issuer || "Issuing Authority"}
-                        </p>
-                        {(cert.date || cert.year) && (
-                          <p className="text-[10px] font-mono text-[var(--theme-accent-silver)] mt-1.5">
-                            Issued: {cert.date || cert.year}
+                  {profile.certifications.map((cert, idx) => {
+                    const issueDisplay = cert.issueDate ? formatMonthYear(cert.issueDate) : cert.date || cert.year;
+                    const expDisplay = cert.expirationDate ? formatMonthYear(cert.expirationDate) : "";
+                    const certLink = cert.credentialUrl || cert.link;
+                    return (
+                      <div
+                        key={idx}
+                        className="p-4 rounded-xl bg-[var(--theme-surface-elevated)]/40 border border-[var(--theme-border)] flex items-start justify-between gap-3"
+                      >
+                        <div className="min-w-0 flex-1">
+                          <h3 className="text-sm font-bold text-[var(--theme-text)] truncate">
+                            {cert.name || "Certification"}
+                          </h3>
+                          <p className="text-xs text-[var(--theme-text-muted)] mt-0.5 truncate">
+                            {cert.issuer || "Issuing Organization"}
                           </p>
-                        )}
-                      </div>
+                          {(issueDisplay || expDisplay) && (
+                            <p className="text-[10px] font-mono text-[var(--theme-accent-silver)] mt-1.5">
+                              {issueDisplay ? `Issued: ${issueDisplay}` : ""}
+                              {expDisplay ? ` • Expires: ${expDisplay}` : ""}
+                            </p>
+                          )}
+                          {cert.credentialId && (
+                            <p className="text-[10px] font-mono text-[var(--theme-text-subtle)] mt-0.5">
+                              ID: {cert.credentialId}
+                            </p>
+                          )}
+                        </div>
 
-                      <div className="flex items-center gap-1 shrink-0">
-                        {cert.link && (
-                          <a
-                            href={cert.link}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            title="Verify credential"
-                            className="p-1 text-[var(--theme-text-muted)] hover:text-[var(--theme-text)] transition-colors"
+                        <div className="flex items-center gap-1 shrink-0">
+                          {certLink && (
+                            <a
+                              href={certLink}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              title="View certificate"
+                              className="p-1 text-[var(--theme-text-muted)] hover:text-[var(--theme-text)] transition-colors"
+                            >
+                              <ExternalLink size={12} />
+                            </a>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => openModal("certification", cert, idx)}
+                            title="Edit certification"
+                            className="p-1 text-[var(--theme-text-muted)] hover:text-[var(--theme-text)] rounded transition-colors cursor-pointer"
                           >
-                            <ExternalLink size={12} />
-                          </a>
-                        )}
-                        <button
-                          type="button"
-                          onClick={() => openModal("certification", cert, idx)}
-                          title="Edit certification"
-                          className="p-1 text-[var(--theme-text-muted)] hover:text-[var(--theme-text)] rounded transition-colors cursor-pointer"
-                        >
-                          <Edit3 size={12} />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => handleDeleteArrayItem("certifications", idx)}
-                          title="Delete certification"
-                          className="p-1 text-[var(--theme-text-muted)] hover:text-rose-400 rounded transition-colors cursor-pointer"
-                        >
-                          <Trash2 size={12} />
-                        </button>
+                            <Edit3 size={12} />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteArrayItem("certifications", idx)}
+                            title="Delete certification"
+                            className="p-1 text-[var(--theme-text-muted)] hover:text-rose-400 rounded transition-colors cursor-pointer"
+                          >
+                            <Trash2 size={12} />
+                          </button>
+                        </div>
                       </div>
-                    </div>
-                  ))}
+                    );
+                  })}
                 </div>
               ) : (
                 <div className="py-6 text-center bg-[var(--theme-surface-elevated)]/30 rounded-xl border border-dashed border-[var(--theme-border)]">
                   <Award size={24} className="mx-auto text-[var(--theme-text-subtle)] mb-2" />
                   <p className="text-xs font-semibold text-[var(--theme-text)]">No certifications listed</p>
                   <p className="text-[11px] text-[var(--theme-text-muted)] mt-0.5">
-                    Add AWS, Google Cloud, Cisco, or university course certificates.
+                    Add your course certificates, AWS, Google Cloud, or professional licenses.
                   </p>
                   <button
                     type="button"
                     onClick={() => openModal("certification")}
                     className="mt-3 px-3 py-1 rounded-lg bg-[var(--theme-primary-btn-bg)] text-[var(--theme-primary-btn-text)] text-xs font-bold hover:opacity-90 transition-opacity cursor-pointer"
                   >
-                    + Add Certification
+                    + Add Certificate
                   </button>
                 </div>
               )}
@@ -1518,14 +1648,14 @@ export default function Profile() {
               {/* Document Vault Shortcut */}
               <div className="mt-4 pt-3 border-t border-[var(--theme-border)] flex items-center justify-between">
                 <div className="flex items-center gap-2">
-                  <ShieldCheck size={14} className="text-emerald-400" />
-                  <span className="text-[11px] font-semibold text-[var(--theme-text-muted)]">Verified Document Vault</span>
+                  <FileText size={14} className="text-[var(--theme-accent-silver)]" />
+                  <span className="text-[11px] font-semibold text-[var(--theme-text-muted)]">My Documents</span>
                 </div>
                 <Link
                   to="/jobseeker-documents"
                   className="text-[11px] font-bold text-[var(--theme-text)] hover:underline flex items-center gap-1"
                 >
-                  <span>Vault</span>
+                  <span>Open</span>
                   <ChevronRight size={12} />
                 </Link>
               </div>
@@ -1576,16 +1706,24 @@ export default function Profile() {
               </div>
             </div>
 
-            {/* 3. Career & Recruitment Preferences */}
+            {/* 3. Personal & Location Preferences */}
             <div className="bg-[var(--theme-surface)] rounded-2xl p-5 border border-[var(--theme-border)] shadow-xs">
               <div className="flex items-center justify-between pb-3 mb-3.5 border-b border-[var(--theme-border)]">
                 <h3 className="text-xs font-bold text-[var(--theme-text)] uppercase tracking-wider flex items-center gap-2">
                   <Bookmark size={14} className="text-[var(--theme-accent-silver)]" />
-                  <span>Career Preferences</span>
+                  <span>Details & Location</span>
                 </h3>
                 <button
                   type="button"
-                  onClick={() => openModal("preferences", { title: profile.title, location: profile.location, gender: profile.gender })}
+                  onClick={() =>
+                    openModal("preferences", {
+                      title: profile.title,
+                      city: profile.city,
+                      pincode: profile.pincode,
+                      location: profile.location,
+                      gender: profile.gender,
+                    })
+                  }
                   className="text-xs font-semibold text-[var(--theme-text-muted)] hover:text-[var(--theme-text)] hover:underline cursor-pointer"
                 >
                   Edit
@@ -1594,41 +1732,42 @@ export default function Profile() {
 
               <div className="space-y-2.5 text-xs">
                 <div className="flex items-center justify-between py-1 border-b border-[var(--theme-border)]">
-                  <span className="text-[var(--theme-text-muted)] font-medium">Availability:</span>
-                  <span className="inline-flex items-center gap-1 font-semibold text-emerald-400 font-mono">
-                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
-                    Immediate / Active
-                  </span>
+                  <span className="text-[var(--theme-text-muted)] font-medium">Candidate City:</span>
+                  <span className="font-semibold text-[var(--theme-text)]">{profile.city || "Not Set"}</span>
                 </div>
                 <div className="flex items-center justify-between py-1 border-b border-[var(--theme-border)]">
-                  <span className="text-[var(--theme-text-muted)] font-medium">Preferred Mode:</span>
-                  <span className="font-semibold text-[var(--theme-text)]">Full-Time / Remote</span>
+                  <span className="text-[var(--theme-text-muted)] font-medium">PIN Code:</span>
+                  <span className="font-semibold text-[var(--theme-text)]">{profile.pincode || "Not Set"}</span>
                 </div>
                 <div className="flex items-center justify-between py-1 border-b border-[var(--theme-border)]">
-                  <span className="text-[var(--theme-text-muted)] font-medium">Target Region:</span>
+                  <span className="text-[var(--theme-text-muted)] font-medium">Target Location:</span>
                   <span className="font-semibold text-[var(--theme-text)]">{profile.location || "Flexible / Anywhere"}</span>
                 </div>
+                <div className="flex items-center justify-between py-1 border-b border-[var(--theme-border)]">
+                  <span className="text-[var(--theme-text-muted)] font-medium">Gender:</span>
+                  <span className="font-semibold text-[var(--theme-text)]">{profile.gender || "Not Set"}</span>
+                </div>
                 <div className="flex items-center justify-between py-1">
-                  <span className="text-[var(--theme-text-muted)] font-medium">Headline Role:</span>
-                  <span className="font-semibold text-[var(--theme-text)] truncate max-w-[160px]">{profile.title || "Software Engineer"}</span>
+                  <span className="text-[var(--theme-text-muted)] font-medium">Job Title:</span>
+                  <span className="font-semibold text-[var(--theme-text)] truncate max-w-[160px]">{profile.title || "Not Set"}</span>
                 </div>
               </div>
             </div>
 
-            {/* 4. Online Presence & Portfolios */}
+            {/* 4. My Links */}
             <div className="bg-[var(--theme-surface)] rounded-2xl p-5 border border-[var(--theme-border)] shadow-xs">
               <div className="flex items-center justify-between pb-3 mb-3.5 border-b border-[var(--theme-border)]">
                 <h3 className="text-xs font-bold text-[var(--theme-text)] uppercase tracking-wider flex items-center gap-2">
                   <Globe size={14} className="text-[var(--theme-accent-silver)]" />
-                  <span>Online Presence</span>
+                  <span>My Links</span>
                 </h3>
                 <button
                   type="button"
-                  onClick={() => openModal("links")}
+                  onClick={() => navigate("/editprofile")}
                   className="text-xs font-semibold text-[var(--theme-text-muted)] hover:text-[var(--theme-text)] hover:underline cursor-pointer flex items-center gap-1"
                 >
                   <Plus size={11} />
-                  <span>Add Link</span>
+                  <span>Manage Links</span>
                 </button>
               </div>
 
@@ -1688,20 +1827,22 @@ export default function Profile() {
               )}
             </div>
 
-            {/* 5. Account Privacy & Data Security Notice */}
-            <div className="p-4 rounded-2xl bg-[var(--theme-surface-elevated)]/40 border border-[var(--theme-border)] space-y-2 text-[11px] text-[var(--theme-text-muted)] leading-relaxed">
-              <div className="flex items-center gap-2 font-bold text-[var(--theme-text)]">
-                <ShieldCheck size={14} className="text-emerald-400" />
-                <span>JobOne Data Security</span>
+            {/* Apply Requirement Notice if below 70% */}
+            {!profileAudit.canApply && (
+              <div className="p-4 rounded-2xl bg-amber-500/10 border border-amber-500/30 space-y-2 text-[11px] text-[var(--theme-text-muted)] leading-relaxed">
+                <div className="flex items-center gap-2 font-bold text-amber-400">
+                  <Clock size={14} />
+                  <span>Profile {profileAudit.score}% Complete</span>
+                </div>
+                <p>{PROFILE_COMPLETION_ERROR}</p>
+                <Link
+                  to="/editprofile"
+                  className="inline-flex items-center gap-1 font-bold text-[var(--theme-gold)] hover:underline"
+                >
+                  Complete Profile Now <ChevronRight size={12} />
+                </Link>
               </div>
-              <p>
-                Your candidate identity is encrypted. Contact details and documents are only shared with verified enterprise employers whose requisitions you apply to.
-              </p>
-              <div className="pt-2 border-t border-[var(--theme-border)] flex items-center justify-between text-[10px] font-mono text-[var(--theme-text-subtle)]">
-                <span>SOC 2 Type II Certified</span>
-                <span>GDPR Compliant</span>
-              </div>
-            </div>
+            )}
 
           </div>
 
@@ -1723,7 +1864,7 @@ export default function Profile() {
             <div className="relative bg-[var(--theme-surface)] rounded-2xl w-full max-w-lg shadow-2xl border border-[var(--theme-border)] overflow-hidden z-10 animate-in zoom-in-95 duration-150 p-6">
               <div className="flex items-center justify-between pb-3 border-b border-[var(--theme-border)] mb-4">
                 <h3 id="summary-modal-title" className="text-base font-bold text-[var(--theme-text)]">
-                  Edit Executive Summary
+                  Edit Profile Summary
                 </h3>
                 <button
                   type="button"
@@ -1813,30 +1954,87 @@ export default function Profile() {
 
                 <div>
                   <label className="block text-xs font-semibold text-[var(--theme-text-muted)] uppercase tracking-wider mb-1.5">
-                    Role / Job Title *
+                    Job Role *
                   </label>
-                  <input
-                    type="text"
-                    required
-                    value={modalData.role || ""}
+                  <select
+                    value={modalData.role || "Software Developer"}
                     onChange={(e) => setModalData({ ...modalData, role: e.target.value })}
-                    placeholder="e.g. Senior Frontend Engineer"
                     className="w-full px-3 py-2.5 bg-[var(--theme-input-bg)] border border-[var(--theme-border)] rounded-xl text-xs sm:text-sm text-[var(--theme-text)] outline-none focus:border-[var(--theme-border-silver)] transition-colors"
-                  />
+                  >
+                    {JOB_ROLE_OPTIONS.map((r) => (
+                      <option key={r} value={r}>
+                        {r}
+                      </option>
+                    ))}
+                  </select>
                 </div>
 
-                <div>
-                  <label className="block text-xs font-semibold text-[var(--theme-text-muted)] uppercase tracking-wider mb-1.5">
-                    Duration / Dates
-                  </label>
-                  <input
-                    type="text"
-                    value={modalData.duration || ""}
-                    onChange={(e) => setModalData({ ...modalData, duration: e.target.value })}
-                    placeholder="e.g. 2022 - Present / 2 yrs"
-                    className="w-full px-3 py-2.5 bg-[var(--theme-input-bg)] border border-[var(--theme-border)] rounded-xl text-xs sm:text-sm text-[var(--theme-text)] outline-none focus:border-[var(--theme-border-silver)] transition-colors"
-                  />
+                {modalData.role === "Other" && (
+                  <div>
+                    <label className="block text-xs font-semibold text-[var(--theme-text-muted)] uppercase tracking-wider mb-1.5">
+                      Custom Job Role *
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      value={modalData.customRole || ""}
+                      onChange={(e) => setModalData({ ...modalData, customRole: e.target.value })}
+                      placeholder="e.g. Embedded Systems Engineer"
+                      className="w-full px-3 py-2.5 bg-[var(--theme-input-bg)] border border-[var(--theme-border)] rounded-xl text-xs sm:text-sm text-[var(--theme-text)] outline-none focus:border-[var(--theme-border-silver)] transition-colors"
+                    />
+                  </div>
+                )}
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-xs font-semibold text-[var(--theme-text-muted)] uppercase tracking-wider mb-1.5">
+                      Start Date *
+                    </label>
+                    <input
+                      type="date"
+                      value={modalData.startDate || ""}
+                      max={new Date().toISOString().split("T")[0]}
+                      onChange={(e) => setModalData({ ...modalData, startDate: e.target.value })}
+                      className="w-full px-3 py-2.5 bg-[var(--theme-input-bg)] border border-[var(--theme-border)] rounded-xl text-xs sm:text-sm text-[var(--theme-text)] outline-none focus:border-[var(--theme-border-silver)] transition-colors"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-semibold text-[var(--theme-text-muted)] uppercase tracking-wider mb-1.5">
+                      End Date {!modalData.isCurrent && "*"}
+                    </label>
+                    {modalData.isCurrent ? (
+                      <div className="px-3 py-2.5 rounded-xl bg-[var(--theme-surface-elevated)] border border-[var(--theme-border)] text-xs font-semibold text-emerald-400">
+                        Present (Currently working here)
+                      </div>
+                    ) : (
+                      <input
+                        type="date"
+                        value={modalData.endDate || ""}
+                        min={modalData.startDate || undefined}
+                        max={new Date().toISOString().split("T")[0]}
+                        onChange={(e) => setModalData({ ...modalData, endDate: e.target.value })}
+                        className="w-full px-3 py-2.5 bg-[var(--theme-input-bg)] border border-[var(--theme-border)] rounded-xl text-xs sm:text-sm text-[var(--theme-text)] outline-none focus:border-[var(--theme-border-silver)] transition-colors"
+                      />
+                    )}
+                  </div>
                 </div>
+
+                <label className="flex items-center gap-2 text-xs font-semibold text-[var(--theme-text)] cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={Boolean(modalData.isCurrent)}
+                    onChange={(e) =>
+                      setModalData({
+                        ...modalData,
+                        isCurrent: e.target.checked,
+                        endDate: e.target.checked ? "" : modalData.endDate,
+                      })
+                    }
+                    className="w-4 h-4 rounded accent-[var(--theme-gold)] cursor-pointer"
+                  />
+                  <span>Currently working here</span>
+                </label>
 
                 <div>
                   <label className="block text-xs font-semibold text-[var(--theme-text-muted)] uppercase tracking-wider mb-1.5">
@@ -1899,28 +2097,140 @@ export default function Profile() {
               <form onSubmit={handleModalSubmit} className="space-y-4">
                 <div>
                   <label className="block text-xs font-semibold text-[var(--theme-text-muted)] uppercase tracking-wider mb-1.5">
-                    Degree / Qualification *
+                    Education Level *
+                  </label>
+                  <select
+                    value={modalData.educationLevel || "Undergraduate"}
+                    onChange={(e) => {
+                      const lvl = e.target.value;
+                      const degs = getDegreesForLevel(lvl);
+                      const deg = degs[0] || "Other";
+                      const specs = getSpecializationsForDegree(deg);
+                      setModalData({
+                        ...modalData,
+                        educationLevel: lvl,
+                        degree: deg,
+                        customDegree: "",
+                        specialization: specs[0] || "Other",
+                        customSpecialization: "",
+                      });
+                    }}
+                    className="w-full px-3 py-2.5 bg-[var(--theme-input-bg)] border border-[var(--theme-border)] rounded-xl text-xs sm:text-sm text-[var(--theme-text)] outline-none focus:border-[var(--theme-border-silver)] transition-colors"
+                  >
+                    {EDUCATION_LEVELS.map((lvl) => (
+                      <option key={lvl} value={lvl}>
+                        {lvl}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold text-[var(--theme-text-muted)] uppercase tracking-wider mb-1.5">
+                    Degree / Course *
+                  </label>
+                  <select
+                    value={modalData.degree || "B.Tech"}
+                    onChange={(e) => {
+                      const deg = e.target.value;
+                      const specs = getSpecializationsForDegree(deg);
+                      setModalData({
+                        ...modalData,
+                        degree: deg,
+                        customDegree: "",
+                        specialization: specs[0] || "Other",
+                        customSpecialization: "",
+                      });
+                    }}
+                    className="w-full px-3 py-2.5 bg-[var(--theme-input-bg)] border border-[var(--theme-border)] rounded-xl text-xs sm:text-sm text-[var(--theme-text)] outline-none focus:border-[var(--theme-border-silver)] transition-colors"
+                  >
+                    {getDegreesForLevel(modalData.educationLevel).map((d) => (
+                      <option key={d} value={d}>
+                        {d}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                {modalData.degree === "Other" && (
+                  <div>
+                    <label className="block text-xs font-semibold text-[var(--theme-text-muted)] uppercase tracking-wider mb-1.5">
+                      Custom Degree / Course *
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      value={modalData.customDegree || ""}
+                      onChange={(e) => setModalData({ ...modalData, customDegree: e.target.value })}
+                      placeholder="e.g. B.Arch"
+                      className="w-full px-3 py-2.5 bg-[var(--theme-input-bg)] border border-[var(--theme-border)] rounded-xl text-xs sm:text-sm text-[var(--theme-text)] outline-none focus:border-[var(--theme-border-silver)] transition-colors"
+                    />
+                  </div>
+                )}
+
+                <div>
+                  <label className="block text-xs font-semibold text-[var(--theme-text-muted)] uppercase tracking-wider mb-1.5">
+                    Specialization
+                  </label>
+                  <select
+                    value={modalData.specialization || ""}
+                    onChange={(e) =>
+                      setModalData({
+                        ...modalData,
+                        specialization: e.target.value,
+                        customSpecialization: "",
+                      })
+                    }
+                    className="w-full px-3 py-2.5 bg-[var(--theme-input-bg)] border border-[var(--theme-border)] rounded-xl text-xs sm:text-sm text-[var(--theme-text)] outline-none focus:border-[var(--theme-border-silver)] transition-colors"
+                  >
+                    {getSpecializationsForDegree(modalData.degree).map((s) => (
+                      <option key={s} value={s}>
+                        {s}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                {modalData.specialization === "Other" && (
+                  <div>
+                    <label className="block text-xs font-semibold text-[var(--theme-text-muted)] uppercase tracking-wider mb-1.5">
+                      Custom Specialization
+                    </label>
+                    <input
+                      type="text"
+                      value={modalData.customSpecialization || ""}
+                      onChange={(e) =>
+                        setModalData({ ...modalData, customSpecialization: e.target.value })
+                      }
+                      placeholder="e.g. Robotics"
+                      className="w-full px-3 py-2.5 bg-[var(--theme-input-bg)] border border-[var(--theme-border)] rounded-xl text-xs sm:text-sm text-[var(--theme-text)] outline-none focus:border-[var(--theme-border-silver)] transition-colors"
+                    />
+                  </div>
+                )}
+
+                <div>
+                  <label className="block text-xs font-semibold text-[var(--theme-text-muted)] uppercase tracking-wider mb-1.5">
+                    Institution / College Name *
                   </label>
                   <input
                     type="text"
                     required
-                    value={modalData.degree || ""}
-                    onChange={(e) => setModalData({ ...modalData, degree: e.target.value })}
-                    placeholder="e.g. B.Tech Computer Science / B.Sc"
+                    value={modalData.institution || ""}
+                    onChange={(e) => setModalData({ ...modalData, institution: e.target.value })}
+                    placeholder="e.g. Pune Institute of Technology"
                     className="w-full px-3 py-2.5 bg-[var(--theme-input-bg)] border border-[var(--theme-border)] rounded-xl text-xs sm:text-sm text-[var(--theme-text)] outline-none focus:border-[var(--theme-border-silver)] transition-colors"
                   />
                 </div>
 
                 <div>
                   <label className="block text-xs font-semibold text-[var(--theme-text-muted)] uppercase tracking-wider mb-1.5">
-                    University / College *
+                    University / Board
                   </label>
                   <input
                     type="text"
-                    required
                     value={modalData.university || ""}
                     onChange={(e) => setModalData({ ...modalData, university: e.target.value })}
-                    placeholder="e.g. Stanford University / IIT Delhi"
+                    placeholder="e.g. Savitribai Phule Pune University / CBSE"
                     className="w-full px-3 py-2.5 bg-[var(--theme-input-bg)] border border-[var(--theme-border)] rounded-xl text-xs sm:text-sm text-[var(--theme-text)] outline-none focus:border-[var(--theme-border-silver)] transition-colors"
                   />
                 </div>
@@ -1930,37 +2240,69 @@ export default function Profile() {
                     <label className="block text-xs font-semibold text-[var(--theme-text-muted)] uppercase tracking-wider mb-1.5">
                       Start Year
                     </label>
-                    <input
-                      type="text"
+                    <select
                       value={modalData.started || ""}
                       onChange={(e) => setModalData({ ...modalData, started: e.target.value })}
-                      placeholder="e.g. 2018"
                       className="w-full px-3 py-2.5 bg-[var(--theme-input-bg)] border border-[var(--theme-border)] rounded-xl text-xs sm:text-sm text-[var(--theme-text)] outline-none focus:border-[var(--theme-border-silver)] transition-colors"
-                    />
+                    >
+                      <option value="">Select Year</option>
+                      {YEAR_OPTIONS.map((yr) => (
+                        <option key={yr} value={yr}>
+                          {yr}
+                        </option>
+                      ))}
+                    </select>
                   </div>
                   <div>
                     <label className="block text-xs font-semibold text-[var(--theme-text-muted)] uppercase tracking-wider mb-1.5">
-                      Graduation Year
+                      End Year
                     </label>
-                    <input
-                      type="text"
-                      value={modalData.ended || ""}
-                      onChange={(e) => setModalData({ ...modalData, ended: e.target.value })}
-                      placeholder="e.g. 2022"
-                      className="w-full px-3 py-2.5 bg-[var(--theme-input-bg)] border border-[var(--theme-border)] rounded-xl text-xs sm:text-sm text-[var(--theme-text)] outline-none focus:border-[var(--theme-border-silver)] transition-colors"
-                    />
+                    {modalData.currentlyStudying ? (
+                      <div className="px-3 py-2.5 rounded-xl bg-[var(--theme-surface-elevated)] border border-[var(--theme-border)] text-xs font-semibold text-emerald-400">
+                        Present
+                      </div>
+                    ) : (
+                      <select
+                        value={modalData.ended || ""}
+                        onChange={(e) => setModalData({ ...modalData, ended: e.target.value })}
+                        className="w-full px-3 py-2.5 bg-[var(--theme-input-bg)] border border-[var(--theme-border)] rounded-xl text-xs sm:text-sm text-[var(--theme-text)] outline-none focus:border-[var(--theme-border-silver)] transition-colors"
+                      >
+                        <option value="">Select Year</option>
+                        {YEAR_OPTIONS.map((yr) => (
+                          <option key={yr} value={yr}>
+                            {yr}
+                          </option>
+                        ))}
+                      </select>
+                    )}
                   </div>
                 </div>
 
+                <label className="flex items-center gap-2 text-xs font-semibold text-[var(--theme-text)] cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={Boolean(modalData.currentlyStudying)}
+                    onChange={(e) =>
+                      setModalData({
+                        ...modalData,
+                        currentlyStudying: e.target.checked,
+                        ended: e.target.checked ? "" : modalData.ended,
+                      })
+                    }
+                    className="w-4 h-4 rounded accent-[var(--theme-gold)] cursor-pointer"
+                  />
+                  <span>Currently Studying</span>
+                </label>
+
                 <div>
                   <label className="block text-xs font-semibold text-[var(--theme-text-muted)] uppercase tracking-wider mb-1.5">
-                    Grade / GPA / Percentage
+                    CGPA / Percentage
                   </label>
                   <input
                     type="text"
                     value={modalData.CGPA || ""}
                     onChange={(e) => setModalData({ ...modalData, CGPA: e.target.value })}
-                    placeholder="e.g. 3.9 / 4.0 or 8.8 CGPA"
+                    placeholder="e.g. 8.8 CGPA or 85%"
                     className="w-full px-3 py-2.5 bg-[var(--theme-input-bg)] border border-[var(--theme-border)] rounded-xl text-xs sm:text-sm text-[var(--theme-text)] outline-none focus:border-[var(--theme-border-silver)] transition-colors"
                   />
                 </div>
@@ -2119,14 +2461,14 @@ export default function Profile() {
                     required
                     value={modalData.name || ""}
                     onChange={(e) => setModalData({ ...modalData, name: e.target.value })}
-                    placeholder="e.g. AWS Solutions Architect Professional"
+                    placeholder="e.g. AWS Solutions Architect"
                     className="w-full px-3 py-2.5 bg-[var(--theme-input-bg)] border border-[var(--theme-border)] rounded-xl text-xs sm:text-sm text-[var(--theme-text)] outline-none focus:border-[var(--theme-border-silver)] transition-colors"
                   />
                 </div>
 
                 <div>
                   <label className="block text-xs font-semibold text-[var(--theme-text-muted)] uppercase tracking-wider mb-1.5">
-                    Issuing Authority
+                    Issuing Organization
                   </label>
                   <input
                     type="text"
@@ -2137,27 +2479,54 @@ export default function Profile() {
                   />
                 </div>
 
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-xs font-semibold text-[var(--theme-text-muted)] uppercase tracking-wider mb-1.5">
+                      Issue Date *
+                    </label>
+                    <input
+                      type="date"
+                      value={modalData.issueDate || ""}
+                      max={new Date().toISOString().split("T")[0]}
+                      onChange={(e) => setModalData({ ...modalData, issueDate: e.target.value })}
+                      className="w-full px-3 py-2.5 bg-[var(--theme-input-bg)] border border-[var(--theme-border)] rounded-xl text-xs sm:text-sm text-[var(--theme-text)] outline-none focus:border-[var(--theme-border-silver)] transition-colors"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-[var(--theme-text-muted)] uppercase tracking-wider mb-1.5">
+                      Expiration Date (Optional)
+                    </label>
+                    <input
+                      type="date"
+                      value={modalData.expirationDate || ""}
+                      min={modalData.issueDate || undefined}
+                      onChange={(e) => setModalData({ ...modalData, expirationDate: e.target.value })}
+                      className="w-full px-3 py-2.5 bg-[var(--theme-input-bg)] border border-[var(--theme-border)] rounded-xl text-xs sm:text-sm text-[var(--theme-text)] outline-none focus:border-[var(--theme-border-silver)] transition-colors"
+                    />
+                  </div>
+                </div>
+
                 <div>
                   <label className="block text-xs font-semibold text-[var(--theme-text-muted)] uppercase tracking-wider mb-1.5">
-                    Issue Year / Date
+                    Credential ID (Optional)
                   </label>
                   <input
                     type="text"
-                    value={modalData.date || modalData.year || ""}
-                    onChange={(e) => setModalData({ ...modalData, date: e.target.value, year: e.target.value })}
-                    placeholder="e.g. 2024"
+                    value={modalData.credentialId || ""}
+                    onChange={(e) => setModalData({ ...modalData, credentialId: e.target.value })}
+                    placeholder="e.g. AWS-12345"
                     className="w-full px-3 py-2.5 bg-[var(--theme-input-bg)] border border-[var(--theme-border)] rounded-xl text-xs sm:text-sm text-[var(--theme-text)] outline-none focus:border-[var(--theme-border-silver)] transition-colors"
                   />
                 </div>
 
                 <div>
                   <label className="block text-xs font-semibold text-[var(--theme-text-muted)] uppercase tracking-wider mb-1.5">
-                    Credential Verification URL
+                    Credential URL (Optional)
                   </label>
                   <input
                     type="url"
-                    value={modalData.link || ""}
-                    onChange={(e) => setModalData({ ...modalData, link: e.target.value })}
+                    value={modalData.credentialUrl || ""}
+                    onChange={(e) => setModalData({ ...modalData, credentialUrl: e.target.value })}
                     placeholder="https://credly.com/badges/..."
                     className="w-full px-3 py-2.5 bg-[var(--theme-input-bg)] border border-[var(--theme-border)] rounded-xl text-xs sm:text-sm text-[var(--theme-text)] outline-none focus:border-[var(--theme-border-silver)] transition-colors"
                   />
@@ -2211,20 +2580,61 @@ export default function Profile() {
               <form onSubmit={handleModalSubmit} className="space-y-4">
                 <div>
                   <label className="block text-xs font-semibold text-[var(--theme-text-muted)] uppercase tracking-wider mb-1.5">
-                    Professional Headline / Title
+                    Job Title
                   </label>
                   <input
                     type="text"
                     value={modalData.title || ""}
                     onChange={(e) => setModalData({ ...modalData, title: e.target.value })}
-                    placeholder="e.g. Senior Software Architect • Distributed Systems"
+                    placeholder="e.g. Full Stack Developer"
                     className="w-full px-3 py-2.5 bg-[var(--theme-input-bg)] border border-[var(--theme-border)] rounded-xl text-xs sm:text-sm text-[var(--theme-text)] outline-none focus:border-[var(--theme-border-silver)] transition-colors"
                   />
                 </div>
 
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-xs font-semibold text-[var(--theme-text-muted)] uppercase tracking-wider mb-1.5">
+                      Candidate City
+                    </label>
+                    <input
+                      type="text"
+                      list="profile-modal-cities"
+                      value={modalData.city || ""}
+                      onChange={(e) => setModalData({ ...modalData, city: e.target.value })}
+                      placeholder="e.g. Pune"
+                      className="w-full px-3 py-2.5 bg-[var(--theme-input-bg)] border border-[var(--theme-border)] rounded-xl text-xs sm:text-sm text-[var(--theme-text)] outline-none focus:border-[var(--theme-border-silver)] transition-colors"
+                    />
+                    <datalist id="profile-modal-cities">
+                      {POPULAR_CITIES.map((c) => (
+                        <option key={c} value={c} />
+                      ))}
+                    </datalist>
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-semibold text-[var(--theme-text-muted)] uppercase tracking-wider mb-1.5">
+                      PIN Code
+                    </label>
+                    <input
+                      type="text"
+                      inputMode="numeric"
+                      maxLength={6}
+                      value={modalData.pincode || ""}
+                      onChange={(e) =>
+                        setModalData({
+                          ...modalData,
+                          pincode: e.target.value.replace(/\D/g, "").slice(0, 6),
+                        })
+                      }
+                      placeholder="e.g. 560001"
+                      className="w-full px-3 py-2.5 bg-[var(--theme-input-bg)] border border-[var(--theme-border)] rounded-xl text-xs sm:text-sm text-[var(--theme-text)] outline-none focus:border-[var(--theme-border-silver)] transition-colors"
+                    />
+                  </div>
+                </div>
+
                 <div>
                   <label className="block text-xs font-semibold text-[var(--theme-text-muted)] uppercase tracking-wider mb-1.5">
-                    Location / Target City
+                    Target Location
                   </label>
                   <input
                     type="text"
@@ -2237,7 +2647,7 @@ export default function Profile() {
 
                 <div>
                   <label className="block text-xs font-semibold text-[var(--theme-text-muted)] uppercase tracking-wider mb-1.5">
-                    Gender Identity
+                    Gender
                   </label>
                   <select
                     value={modalData.gender || ""}
@@ -2266,7 +2676,7 @@ export default function Profile() {
                     className="px-4 py-2 rounded-xl bg-[var(--theme-primary-btn-bg)] text-[var(--theme-primary-btn-text)] text-xs font-bold flex items-center gap-1.5 hover:opacity-90 transition-opacity cursor-pointer disabled:opacity-50"
                   >
                     {saving && <Loader2 size={13} className="animate-spin" />}
-                    <span>Save Headline</span>
+                    <span>Save Details</span>
                   </button>
                 </div>
               </form>

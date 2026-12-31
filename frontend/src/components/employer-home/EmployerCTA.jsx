@@ -57,7 +57,7 @@ export default function EmployerCTA() {
                 to="/login"
                 className="inline-flex items-center gap-2 px-5 py-3.5 min-h-[44px] rounded-xl bg-transparent hover:bg-[var(--theme-surface-elevated)] border border-[var(--theme-border)] text-[var(--theme-text-muted)] hover:text-[var(--theme-text)] font-semibold text-sm transition"
               >
-                <span>Sign In</span>
+                <span>Login</span>
               </Link>
             )}
           </div>

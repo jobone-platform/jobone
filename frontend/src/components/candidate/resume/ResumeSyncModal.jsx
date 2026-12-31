@@ -48,7 +48,7 @@ export default function ResumeSyncModal({
             </div>
             <div>
               <h3 id="sync-modal-title" className="text-base font-bold text-[var(--theme-text)]">
-                Sync Resume to Candidate Dossier
+                Sync Resume to My Profile
               </h3>
               <p className="text-xs text-[var(--theme-text-muted)]">
                 Update your primary profile with edits made in this resume
@@ -68,7 +68,7 @@ export default function ResumeSyncModal({
         {/* Body */}
         <div className="p-6 space-y-4 text-xs">
           <p className="text-[var(--theme-text-muted)] leading-relaxed">
-            Synchronizing will update your public candidate profile and recruiter dossier with the following data sections from this resume:
+            Synchronizing will update your public candidate profile with the following sections from this resume:
           </p>
 
           <div className="space-y-2 rounded-2xl bg-[var(--theme-surface-elevated)]/40 border border-[var(--theme-border)] p-3.5">

@@ -61,7 +61,7 @@ export default function JobAdminView() {
     try {
       const token = getAdminToken();
       if (!token) {
-        navigate("/admin/login");
+        navigate("/admin");
         return;
       }
       const { data } = await axios.get(`${API_BASE_URL}/admin/jobs/${id}`, {
@@ -69,7 +69,7 @@ export default function JobAdminView() {
       });
       setJob(data);
     } catch {
-      alert("Failed to load job moderation dossier.");
+      alert("Failed to load job details.");
       navigate("/admin/dashboard?tab=allJobs");
     } finally {
       setLoading(false);
@@ -132,7 +132,7 @@ export default function JobAdminView() {
           <Loader2 className="animate-spin text-[var(--theme-gold)]" size={20} />
         </div>
         <p className="text-xs font-mono font-medium text-[var(--theme-text-muted)]">
-          Retrieving Job Moderation Dossier...
+          Loading Job Review Details...
         </p>
       </div>
     );
@@ -395,7 +395,7 @@ export default function JobAdminView() {
                   to={`/admin/employer/${job.postedBy?._id || job.postedBy}`}
                   className="w-full py-2 px-3 rounded-xl bg-[var(--theme-surface-elevated)] hover:bg-[var(--theme-gold-surface)] border border-[var(--theme-gold-border)] text-[var(--theme-gold)] font-mono text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
                 >
-                  <span>Inspect Employer KYC Dossier</span>
+                  <span>View Employer Verification Details</span>
                   <ExternalLink size={12} />
                 </Link>
               </div>

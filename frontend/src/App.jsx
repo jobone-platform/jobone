@@ -100,7 +100,7 @@ const isStandaloneAuthRoute = (pathname) => {
     "/employerregisteroption",
     "/forgot-password",
     "/reset-password",
-    "/admin/login",
+    "/admin",
   ].includes(clean);
 };
 
@@ -190,7 +190,7 @@ const AppLayout = ({ children }) => {
     "/team",
     "/employer-team",
     "/admin/dashboard",
-    "/admin/login",
+    "/admin",
     "/userotp",
     "/employerotp",
     "/verifyotp",
@@ -274,7 +274,7 @@ function App() {
             <Route path="/reset-password" element={<Navigate to="/forgot-password" replace />} />
             <Route path="/recommendedjobs" element={<Navigate to="/recommended-jobs" replace />} />
             <Route path="/employer-dashboard" element={<Navigate to="/employerdashboard" replace />} />
-            <Route path="/admin" element={<Navigate to="/admin/dashboard" replace />} />
+            <Route path="/admin" element={<AdminLogin />} />
             <Route path="/admin/users" element={<Navigate to="/admin/dashboard?tab=allJobseekers" replace />} />
             <Route path="/admin/employers" element={<Navigate to="/admin/dashboard?tab=allEmployers" replace />} />
             <Route path="/admin/jobs" element={<Navigate to="/admin/dashboard?tab=allJobs" replace />} />
@@ -286,7 +286,6 @@ function App() {
             <Route path="/admin/activity" element={<Navigate to="/admin/dashboard?tab=activity" replace />} />
 
             {/* ================= ADMIN AUTH ================= */}
-            <Route path="/admin/login" element={<AdminLogin />} />
             <Route
               path="/admin/dashboard"
               element={

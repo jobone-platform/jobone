@@ -29,11 +29,56 @@ import {
   Laptop,
   CheckCircle2,
   FileCode,
+  Linkedin,
+  Github,
+  Calendar,
+  ExternalLink,
 } from "lucide-react";
 import { fetch as tauriFetch } from "@tauri-apps/plugin-http";
 import { API_BASE_URL } from "../config/api";
 import CandidateLayout from "../components/candidate/CandidateLayout";
+import SkillSelector from "../components/candidate/SkillSelector";
 import { useTheme } from "../routes/Context";
+import {
+  MIN_PROFILE_COMPLETION_TO_APPLY,
+  PROFILE_COMPLETION_ERROR,
+  calculateProfileCompletion,
+  syncProfileCompletionToStorage,
+} from "../utils/profileCompletion";
+import {
+  JOB_ROLE_OPTIONS,
+  POPULAR_CITIES,
+  EDUCATION_LEVELS,
+  getDegreesForLevel,
+  getSpecializationsForDegree,
+  YEAR_OPTIONS,
+  formatMonthYear,
+  formatExperienceDuration,
+} from "../data/educationCatalog";
+
+const DEFAULT_PORTFOLIO_PLATFORMS = [
+  { key: "LinkedIn", label: "LinkedIn Profile", placeholder: "https://linkedin.com/in/your-profile" },
+  { key: "GitHub", label: "GitHub Profile", placeholder: "https://github.com/your-username" },
+  { key: "Personal Website", label: "Personal Portfolio Website", placeholder: "https://yourportfolio.com" },
+];
+
+const isValidHttpUrl = (value) => {
+  const trimmed = String(value || "").trim();
+  if (!trimmed) return true;
+  try {
+    const parsed = new URL(trimmed.startsWith("http") ? trimmed : `https://${trimmed}`);
+    return parsed.protocol === "http:" || parsed.protocol === "https:";
+  } catch {
+    return false;
+  }
+};
+
+const normalizeUrlValue = (value) => {
+  const trimmed = String(value || "").trim();
+  if (!trimmed) return "";
+  if (/^https?:\/\//i.test(trimmed)) return trimmed;
+  return `https://${trimmed}`;
+};
 
 export default function EditProfile() {
   const navigate = useNavigate();
@@ -56,6 +101,8 @@ export default function EditProfile() {
     description: "",
     profilePicture: "",
     resumeFileKey: "",
+    city: "",
+    pincode: "",
     location: "",
     title: "",
     isPublic: true,
@@ -66,22 +113,34 @@ export default function EditProfile() {
   const [education, setEducation] = useState([]);
   const [projects, setProjects] = useState([]);
   const [certifications, setCertifications] = useState([]);
-  const [portfolioLinks, setPortfolioLinks] = useState([]);
-  const [volunteering, setVolunteering] = useState([]);
-
-  const [newSkill, setNewSkill] = useState("");
+  const [defaultLinks, setDefaultLinks] = useState({
+    LinkedIn: "",
+    GitHub: "",
+    "Personal Website": "",
+  });
+  const [extraLinks, setExtraLinks] = useState([]);
+  const [pincodeError, setPincodeError] = useState("");
 
   const [expForm, setExpForm] = useState({
     company: "",
-    role: "",
-    duration: "",
+    role: "Software Developer",
+    customRole: "",
+    startDate: "",
+    endDate: "",
+    isCurrent: false,
     description: "",
   });
   const [eduForm, setEduForm] = useState({
-    degree: "",
+    educationLevel: "Undergraduate",
+    degree: "B.Tech",
+    customDegree: "",
+    specialization: "Computer Science & Engineering",
+    customSpecialization: "",
+    institution: "",
     university: "",
     started: "",
     ended: "",
+    currentlyStudying: false,
     CGPA: "",
   });
   const [projForm, setProjForm] = useState({
@@ -93,16 +152,12 @@ export default function EditProfile() {
   const [certForm, setCertForm] = useState({
     name: "",
     issuer: "",
-    year: "",
-    link: "",
+    issueDate: "",
+    expirationDate: "",
+    credentialId: "",
+    credentialUrl: "",
   });
-  const [linkForm, setLinkForm] = useState({ platform: "LinkedIn", url: "" });
-  const [volForm, setVolForm] = useState({
-    organization: "",
-    role: "",
-    duration: "",
-    description: "",
-  });
+  const [linkForm, setLinkForm] = useState({ platform: "Behance", url: "" });
 
   const showNotification = (msg, type = "success") => {
     setStatusMessage({ msg, type });
@@ -135,6 +190,8 @@ export default function EditProfile() {
           description: data.description || data.resumeData?.description || "",
           profilePicture: data.profilePicture || "",
           resumeFileKey: data.resumeFileKey || "",
+          city: data.city || "",
+          pincode: data.pincode || "",
           location: data.location || "",
           title: data.title || "",
           isPublic: data.isPublic !== false,
@@ -145,8 +202,32 @@ export default function EditProfile() {
         setEducation(safeList(data.education?.length ? data.education : data.resumeData?.education));
         setProjects(safeList(data.projects?.length ? data.projects : data.resumeData?.projects));
         setCertifications(safeList(data.certifications?.length ? data.certifications : data.resumeData?.certifications));
-        setPortfolioLinks(safeList(data.portfolioLinks));
-        setVolunteering(safeList(data.volunteering?.length ? data.volunteering : data.resumeData?.volunteering));
+
+        const rawLinks = safeList(data.portfolioLinks);
+        const nextDefaults = { LinkedIn: "", GitHub: "", "Personal Website": "" };
+        const remaining = [];
+        rawLinks.forEach((item) => {
+          if (!item?.url) return;
+          const plat = String(item.platform || "").trim();
+          if (plat === "LinkedIn" || plat === "LinkedIn Profile") {
+            if (!nextDefaults.LinkedIn) nextDefaults.LinkedIn = item.url;
+            else remaining.push(item);
+          } else if (plat === "GitHub" || plat === "GitHub Profile") {
+            if (!nextDefaults.GitHub) nextDefaults.GitHub = item.url;
+            else remaining.push(item);
+          } else if (
+            plat === "Personal Website" ||
+            plat === "Personal Portfolio Website" ||
+            plat === "Portfolio"
+          ) {
+            if (!nextDefaults["Personal Website"]) nextDefaults["Personal Website"] = item.url;
+            else remaining.push(item);
+          } else {
+            remaining.push(item);
+          }
+        });
+        setDefaultLinks(nextDefaults);
+        setExtraLinks(remaining);
       } catch (error) {
         console.error("Error loading candidate profile:", error);
         showNotification("Failed to load existing profile records.", "error");
@@ -240,7 +321,6 @@ export default function EditProfile() {
       if (parsedData.education) setEducation(parsedData.education);
       if (parsedData.projects) setProjects(parsedData.projects);
       if (parsedData.certifications) setCertifications(parsedData.certifications);
-      if (parsedData.volunteering) setVolunteering(parsedData.volunteering);
 
       showNotification("Resume parsed successfully! Review auto-filled details below.", "success");
     } catch (error) {
@@ -299,83 +379,243 @@ export default function EditProfile() {
   };
 
   const handleProfileChange = (e) => {
-    setProfile({ ...profile, [e.target.name]: e.target.value });
-    if (e.target.name === "gender" && e.target.value.trim() !== "") {
+    const { name, value } = e.target;
+    if (name === "pincode") {
+      const digitsOnly = value.replace(/\D/g, "").slice(0, 6);
+      setProfile((prev) => ({ ...prev, pincode: digitsOnly }));
+      if (digitsOnly && !/^\d{5,6}$/.test(digitsOnly)) {
+        setPincodeError("PIN Code must be 5 to 6 numeric digits.");
+      } else {
+        setPincodeError("");
+      }
+      return;
+    }
+    setProfile((prev) => ({ ...prev, [name]: value }));
+    if (name === "gender" && value.trim() !== "") {
       setGenderError(false);
     }
   };
 
   // Skill Handlers
-  const handleAddSkill = () => {
-    if (newSkill.trim() && !skills.includes(newSkill.trim())) {
-      setSkills([...skills, newSkill.trim()]);
-      setNewSkill("");
+  const handleAddSkill = (skillName) => {
+    const cleaned = String(skillName || "").trim();
+    if (!cleaned) return;
+    const exists = skills.some((s) => s.toLowerCase() === cleaned.toLowerCase());
+    if (!exists) {
+      setSkills((prev) => [...prev, cleaned]);
     }
   };
 
   const handleRemoveSkill = (skillToRemove) => {
-    setSkills(skills.filter((s) => s !== skillToRemove));
+    setSkills((prev) => prev.filter((s) => s !== skillToRemove));
   };
 
   // Section Add Handlers
   const handleAddExperience = () => {
-    if (expForm.company && expForm.role) {
-      setExperience([...experience, expForm]);
-      setExpForm({ company: "", role: "", duration: "", description: "" });
-    } else {
-      showNotification("Company name and Role are required.", "error");
+    const resolvedRole =
+      expForm.role === "Other" ? expForm.customRole.trim() : expForm.role.trim();
+
+    if (!expForm.company.trim() || !resolvedRole) {
+      showNotification("Company name and Job Role are required.", "error");
+      return;
     }
+    if (!expForm.startDate) {
+      showNotification("Please select a Start Date.", "error");
+      return;
+    }
+    if (!expForm.isCurrent && !expForm.endDate) {
+      showNotification("Please select an End Date or mark 'Currently working here'.", "error");
+      return;
+    }
+    if (!expForm.isCurrent && expForm.endDate && expForm.startDate) {
+      if (new Date(expForm.endDate) < new Date(expForm.startDate)) {
+        showNotification("End Date cannot be earlier than Start Date.", "error");
+        return;
+      }
+    }
+
+    const entry = {
+      company: expForm.company.trim(),
+      role: resolvedRole,
+      startDate: expForm.startDate,
+      endDate: expForm.isCurrent ? "" : expForm.endDate,
+      isCurrent: Boolean(expForm.isCurrent),
+      duration: formatExperienceDuration({
+        startDate: expForm.startDate,
+        endDate: expForm.isCurrent ? "" : expForm.endDate,
+        isCurrent: expForm.isCurrent,
+      }),
+      description: expForm.description.trim(),
+    };
+
+    setExperience((prev) => [...prev, entry]);
+    setExpForm({
+      company: "",
+      role: "Software Developer",
+      customRole: "",
+      startDate: "",
+      endDate: "",
+      isCurrent: false,
+      description: "",
+    });
   };
 
   const handleAddEducation = () => {
-    if (eduForm.degree && eduForm.university) {
-      setEducation([...education, eduForm]);
-      setEduForm({ degree: "", university: "", started: "", ended: "", CGPA: "" });
-    } else {
-      showNotification("Degree title and University are required.", "error");
+    const resolvedDegree =
+      eduForm.degree === "Other" ? eduForm.customDegree.trim() : eduForm.degree.trim();
+    const resolvedSpec =
+      eduForm.specialization === "Other"
+        ? eduForm.customSpecialization.trim()
+        : eduForm.specialization.trim();
+    const inst = eduForm.institution.trim() || eduForm.university.trim();
+    const univ = eduForm.university.trim() || eduForm.institution.trim();
+
+    if (!eduForm.educationLevel || !resolvedDegree || !inst) {
+      showNotification("Education Level, Degree / Course, and Institution / College Name are required.", "error");
+      return;
     }
+
+    if (
+      !eduForm.currentlyStudying &&
+      eduForm.started &&
+      eduForm.ended &&
+      Number(eduForm.ended) < Number(eduForm.started)
+    ) {
+      showNotification("End Year cannot be earlier than Start Year.", "error");
+      return;
+    }
+
+    const entry = {
+      educationLevel: eduForm.educationLevel,
+      degree: resolvedDegree,
+      specialization: resolvedSpec,
+      institution: inst,
+      university: univ,
+      started: eduForm.started,
+      ended: eduForm.currentlyStudying ? "Present" : eduForm.ended,
+      currentlyStudying: Boolean(eduForm.currentlyStudying),
+      CGPA: eduForm.CGPA.trim(),
+    };
+
+    setEducation((prev) => [...prev, entry]);
+    setEduForm({
+      educationLevel: "Undergraduate",
+      degree: "B.Tech",
+      customDegree: "",
+      specialization: "Computer Science & Engineering",
+      customSpecialization: "",
+      institution: "",
+      university: "",
+      started: "",
+      ended: "",
+      currentlyStudying: false,
+      CGPA: "",
+    });
   };
 
   const handleAddProject = () => {
-    if (projForm.title) {
-      setProjects([...projects, projForm]);
-      setProjForm({ title: "", technologies: "", link: "", description: "" });
-    } else {
+    if (!projForm.title.trim()) {
       showNotification("Project title is required.", "error");
+      return;
     }
+    if (projForm.link && !isValidHttpUrl(projForm.link)) {
+      showNotification("Please enter a valid Project URL.", "error");
+      return;
+    }
+    setProjects((prev) => [
+      ...prev,
+      {
+        ...projForm,
+        title: projForm.title.trim(),
+        link: normalizeUrlValue(projForm.link),
+      },
+    ]);
+    setProjForm({ title: "", technologies: "", link: "", description: "" });
   };
 
   const handleAddCert = () => {
-    if (certForm.name) {
-      setCertifications([...certifications, certForm]);
-      setCertForm({ name: "", issuer: "", year: "", link: "" });
-    } else {
-      showNotification("Certification name is required.", "error");
+    if (!certForm.name.trim()) {
+      showNotification("Certification Name is required.", "error");
+      return;
     }
+    if (!certForm.issueDate) {
+      showNotification("Please select an Issue Date.", "error");
+      return;
+    }
+    if (certForm.issueDate && certForm.expirationDate) {
+      if (new Date(certForm.expirationDate) < new Date(certForm.issueDate)) {
+        showNotification("Expiration Date cannot be earlier than Issue Date.", "error");
+        return;
+      }
+    }
+    if (certForm.credentialUrl && !isValidHttpUrl(certForm.credentialUrl)) {
+      showNotification("Please enter a valid Credential URL.", "error");
+      return;
+    }
+
+    const normalizedUrl = normalizeUrlValue(certForm.credentialUrl);
+    const issueYear = certForm.issueDate ? String(new Date(certForm.issueDate).getFullYear()) : "";
+
+    setCertifications((prev) => [
+      ...prev,
+      {
+        name: certForm.name.trim(),
+        issuer: certForm.issuer.trim(),
+        issueDate: certForm.issueDate,
+        expirationDate: certForm.expirationDate || "",
+        credentialId: certForm.credentialId.trim(),
+        credentialUrl: normalizedUrl,
+        link: normalizedUrl,
+        year: issueYear,
+      },
+    ]);
+    setCertForm({
+      name: "",
+      issuer: "",
+      issueDate: "",
+      expirationDate: "",
+      credentialId: "",
+      credentialUrl: "",
+    });
   };
 
   const handleAddLink = () => {
-    if (linkForm.platform && linkForm.url) {
-      setPortfolioLinks([...portfolioLinks, linkForm]);
-      setLinkForm({ platform: "LinkedIn", url: "" });
-    } else {
-      showNotification("Platform and valid URL are required.", "error");
+    if (!linkForm.platform || !linkForm.url.trim()) {
+      showNotification("Platform and URL are required.", "error");
+      return;
     }
-  };
-
-  const handleAddVol = () => {
-    if (volForm.organization && volForm.role) {
-      setVolunteering([...volunteering, volForm]);
-      setVolForm({ organization: "", role: "", duration: "", description: "" });
-    } else {
-      showNotification("Organization and Role required.", "error");
+    if (!isValidHttpUrl(linkForm.url)) {
+      showNotification("Please enter a valid URL starting with https:// or http://.", "error");
+      return;
     }
+    setExtraLinks((prev) => [
+      ...prev,
+      { platform: linkForm.platform, url: normalizeUrlValue(linkForm.url) },
+    ]);
+    setLinkForm({ platform: "Behance", url: "" });
   };
 
   // Theme Switching Handler adhering to RULE[user_global]
   const handleThemeChange = (mode) => {
     setTheme(mode);
     showNotification(`Theme set to ${mode.charAt(0).toUpperCase() + mode.slice(1)}.`);
+  };
+
+  // Combined portfolioLinks builder for validation & saving
+  const buildCombinedLinks = () => {
+    const combined = [];
+    DEFAULT_PORTFOLIO_PLATFORMS.forEach(({ key }) => {
+      const val = defaultLinks[key]?.trim();
+      if (val) {
+        combined.push({ platform: key, url: normalizeUrlValue(val) });
+      }
+    });
+    extraLinks.forEach((item) => {
+      if (item?.url?.trim()) {
+        combined.push({ platform: item.platform || "Other", url: normalizeUrlValue(item.url) });
+      }
+    });
+    return combined;
   };
 
   // Main Save Submission
@@ -385,14 +625,33 @@ export default function EditProfile() {
     if (!profile.gender || profile.gender.trim() === "") {
       setGenderError(true);
       setActiveTab("personal");
-      showNotification("Gender is required for demographic matching.", "error");
+      showNotification("Please select your Gender before saving.", "error");
       return;
+    }
+
+    if (profile.pincode && !/^\d{5,6}$/.test(profile.pincode.trim())) {
+      setPincodeError("PIN Code must be 5 to 6 numeric digits.");
+      setActiveTab("personal");
+      showNotification("Please enter a valid 5 or 6 digit PIN Code.", "error");
+      return;
+    }
+
+    // Validate URLs in My Links
+    for (const { key, label } of DEFAULT_PORTFOLIO_PLATFORMS) {
+      const val = defaultLinks[key]?.trim();
+      if (val && !isValidHttpUrl(val)) {
+        setActiveTab("links");
+        showNotification(`Please enter a valid URL for ${label}.`, "error");
+        return;
+      }
     }
 
     setSaving(true);
     try {
       const storedUser = JSON.parse(localStorage.getItem("userInfo"));
       const userId = storedUser.id || storedUser.userId;
+
+      const combinedLinks = buildCombinedLinks();
 
       const payload = {
         ...profile,
@@ -401,8 +660,7 @@ export default function EditProfile() {
         education,
         projects,
         certifications,
-        portfolioLinks,
-        volunteering,
+        portfolioLinks: combinedLinks,
       };
 
       const { data } = await axios.patch(
@@ -411,31 +669,52 @@ export default function EditProfile() {
         { headers: { Authorization: `Bearer ${storedUser.token}` } }
       );
 
+      syncProfileCompletionToStorage(data);
       localStorage.setItem(
         "userInfo",
-        JSON.stringify({ ...storedUser, ...data, isProfileComplete: true })
+        JSON.stringify({
+          ...storedUser,
+          ...data,
+          profileCompletion: data.profileCompletion,
+          isVerifiedStatus: data.isVerifiedStatus,
+          isProfileComplete: data.isProfileComplete,
+        })
       );
 
-      showNotification("Dossier updated successfully!", "success");
+      showNotification("Profile saved successfully!", "success");
       setTimeout(() => navigate("/profile"), 800);
     } catch (error) {
       console.error("Update failed:", error);
-      showNotification("Failed to save changes. Please try again.", "error");
+      showNotification(
+        error.response?.data?.message || "Failed to save changes. Please try again.",
+        "error"
+      );
     } finally {
       setSaving(false);
     }
   };
 
   const tabs = [
-    { id: "personal", label: "Contact & Bio", icon: User },
-    { id: "skills", label: "Skills Matrix", icon: Award },
-    { id: "experience", label: "Experience", icon: Briefcase },
+    { id: "personal", label: "Personal Info", icon: User },
+    { id: "skills", label: "Skills", icon: Award },
+    { id: "experience", label: "Work Experience", icon: Briefcase },
     { id: "education", label: "Education", icon: GraduationCap },
     { id: "projects", label: "Projects", icon: Code2 },
     { id: "certs", label: "Certifications", icon: FileText },
-    { id: "links", label: "Portfolios", icon: Globe },
-    { id: "privacy", label: "Settings & Privacy", icon: Sliders },
+    { id: "links", label: "My Links", icon: Globe },
+    { id: "privacy", label: "Settings", icon: Sliders },
   ];
+
+  // Live profile completion calculation based on unsaved form edits
+  const liveAudit = calculateProfileCompletion({
+    ...profile,
+    skills,
+    experience,
+    education,
+    projects,
+    certifications,
+    portfolioLinks: buildCombinedLinks(),
+  });
 
   // Reusable Form Input Classes
   const inputClass =
@@ -498,7 +777,7 @@ export default function EditProfile() {
                 </span>
               </h2>
               <p className="text-xs text-[var(--theme-text-muted)] mt-0.5 max-w-xl">
-                Upload your latest resume to automatically parse work history, education, skills, and projects into your dossier in seconds.
+                Upload your latest resume to fill in your work history, education, skills, and projects automatically.
               </p>
             </div>
           </div>
@@ -567,13 +846,46 @@ export default function EditProfile() {
         {/* ─── TAB CONTENT PANELS ───────────────────────────────────────── */}
         <div className="bg-[var(--theme-surface)] rounded-2xl border border-[var(--theme-border)] p-5 sm:p-7 space-y-6 shadow-xs">
           
-          {/* TAB 1: CONTACT & BIO */}
+          {/* Live Profile Completion Bar */}
+          <div className="p-4 rounded-xl bg-[var(--theme-surface-elevated)]/50 border border-[var(--theme-border)] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="space-y-1 flex-1">
+              <div className="flex items-center gap-2">
+                <span className="text-xs font-bold text-[var(--theme-text)]">
+                  Profile Completion: {liveAudit.score}%
+                </span>
+                {liveAudit.isVerifiedStatus ? (
+                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 text-[10px] font-bold">
+                    <CheckCircle2 size={11} /> Verified
+                  </span>
+                ) : (
+                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-400 border border-amber-500/30 text-[10px] font-semibold">
+                    Needs 70% to apply
+                  </span>
+                )}
+              </div>
+              <p className="text-[11px] text-[var(--theme-text-muted)]">
+                {liveAudit.canApply
+                  ? "Your profile meets the minimum completion requirement to apply for jobs."
+                  : PROFILE_COMPLETION_ERROR}
+              </p>
+            </div>
+            <div className="w-full sm:w-44 h-2 rounded-full bg-[var(--theme-surface)] border border-[var(--theme-border)] overflow-hidden shrink-0">
+              <div
+                className={`h-full transition-all duration-300 ${
+                  liveAudit.canApply ? "bg-emerald-500" : "bg-[var(--theme-gold)]"
+                }`}
+                style={{ width: `${liveAudit.score}%` }}
+              />
+            </div>
+          </div>
+
+          {/* TAB 1: PERSONAL INFO */}
           {activeTab === "personal" && (
             <div className="space-y-6">
               <div>
-                <h3 className="text-base font-bold text-[var(--theme-text)]">Basic Identity & Contact</h3>
+                <h3 className="text-base font-bold text-[var(--theme-text)]">Personal Information</h3>
                 <p className="text-xs text-[var(--theme-text-muted)] mt-0.5">
-                  Manage the core credentials visible to recruiters and hiring managers.
+                  Update your basic details, city, and contact information for employers.
                 </p>
               </div>
 
@@ -625,7 +937,7 @@ export default function EditProfile() {
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div>
                   <label className={labelClass}>
-                    Full Legal Name <span className="text-red-400">*</span>
+                    Full Name <span className="text-red-400">*</span>
                   </label>
                   <input
                     type="text"
@@ -640,7 +952,7 @@ export default function EditProfile() {
 
                 <div>
                   <label className={labelClass}>
-                    Verified Email <span className="text-red-400">*</span>
+                    Email Address <span className="text-red-400">*</span>
                   </label>
                   <input
                     type="email"
@@ -655,21 +967,21 @@ export default function EditProfile() {
 
                 <div>
                   <label className={labelClass}>
-                    Contact Phone Number
+                    Phone Number
                   </label>
                   <input
                     type="tel"
                     name="phone"
                     value={profile.phone}
                     onChange={handleProfileChange}
-                    placeholder="+91 98765 43210"
+                    placeholder="+91 9876543210"
                     className={inputClass}
                   />
                 </div>
 
                 <div>
                   <label className={labelClass}>
-                    Gender Identity <span className="text-red-400">*</span>
+                    Gender <span className="text-red-400">*</span>
                   </label>
                   <select
                     name="gender"
@@ -678,31 +990,78 @@ export default function EditProfile() {
                     className={`${inputClass} ${genderError ? "border-red-500/80 focus:border-red-500" : ""}`}
                     required
                   >
-                    <option value="">Select Gender Identity</option>
+                    <option value="">Select Gender</option>
                     <option value="Male">Male</option>
                     <option value="Female">Female</option>
-                    <option value="Other">Non-Binary / Other</option>
+                    <option value="Other">Other</option>
                     <option value="Prefer not to say">Prefer not to say</option>
                   </select>
                   {genderError && (
                     <p className="text-[11px] text-red-400 mt-1 font-medium">
-                      Please select a gender option.
+                      Please select your gender.
                     </p>
                   )}
                 </div>
 
                 <div>
                   <label className={labelClass}>
-                    Professional Headline
+                    Job Title
                   </label>
                   <input
                     type="text"
                     name="title"
                     value={profile.title}
                     onChange={handleProfileChange}
-                    placeholder="Full Stack Engineer • React & Node.js"
+                    placeholder="Full Stack Developer • React & Node.js"
                     className={inputClass}
                   />
+                </div>
+
+                <div>
+                  <label className={labelClass}>
+                    Candidate City
+                  </label>
+                  <input
+                    type="text"
+                    name="city"
+                    list="jobone-popular-cities"
+                    value={profile.city}
+                    onChange={handleProfileChange}
+                    placeholder="Enter or select your current city (e.g. Pune)"
+                    className={inputClass}
+                  />
+                  <datalist id="jobone-popular-cities">
+                    {POPULAR_CITIES.map((city) => (
+                      <option key={city} value={city} />
+                    ))}
+                  </datalist>
+                </div>
+
+                <div>
+                  <label className={labelClass}>
+                    PIN Code
+                  </label>
+                  <input
+                    type="text"
+                    name="pincode"
+                    inputMode="numeric"
+                    maxLength={6}
+                    value={profile.pincode}
+                    onChange={handleProfileChange}
+                    onKeyDown={(e) => {
+                      if (e.ctrlKey || e.metaKey || e.altKey) return;
+                      const ok = ["Backspace", "Delete", "Tab", "Escape", "Enter", "ArrowLeft", "ArrowRight", "Home", "End"];
+                      if (!ok.includes(e.key) && !/^\d$/.test(e.key)) {
+                        e.preventDefault();
+                        setPincodeError("PIN Code must contain numbers only.");
+                      }
+                    }}
+                    placeholder="e.g. 560001"
+                    className={`${inputClass} ${pincodeError ? "border-red-500/80" : ""}`}
+                  />
+                  {pincodeError && (
+                    <p className="text-[11px] text-red-400 mt-1 font-medium">{pincodeError}</p>
+                  )}
                 </div>
 
                 <div>
@@ -714,7 +1073,7 @@ export default function EditProfile() {
                     name="location"
                     value={profile.location}
                     onChange={handleProfileChange}
-                    placeholder="Bengaluru, Karnataka / Remote"
+                    placeholder="Preferred work city or Remote"
                     className={inputClass}
                   />
                 </div>
@@ -723,96 +1082,52 @@ export default function EditProfile() {
               {/* Bio / Summary */}
               <div>
                 <label className={labelClass}>
-                  Executive Summary / Bio
+                  Profile Summary
                 </label>
                 <textarea
                   name="description"
                   rows={4}
                   value={profile.description}
                   onChange={handleProfileChange}
-                  placeholder="Summarize your professional background, top technical strengths, leadership experience, and target roles..."
+                  placeholder="Write a short summary of your background, top skills, and the kind of role you are looking for..."
                   className={`${inputClass} resize-y min-h-[100px] leading-relaxed`}
                 />
               </div>
             </div>
           )}
 
-          {/* TAB 2: SKILLS MATRIX */}
+          {/* TAB 2: SKILLS */}
           {activeTab === "skills" && (
             <div className="space-y-6">
               <div>
-                <h3 className="text-base font-bold text-[var(--theme-text)]">Technical & Domain Skills</h3>
+                <h3 className="text-base font-bold text-[var(--theme-text)]">Skills</h3>
                 <p className="text-xs text-[var(--theme-text-muted)] mt-0.5">
-                  Skills are matched directly against ATS algorithms and recruiter searches.
+                  Search and select your skills from categories below or add a custom skill.
                 </p>
               </div>
 
-              <div className="flex gap-2">
-                <input
-                  type="text"
-                  value={newSkill}
-                  onChange={(e) => setNewSkill(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter") {
-                      e.preventDefault();
-                      handleAddSkill();
-                    }
-                  }}
-                  placeholder="Add skill (e.g., React, TypeScript, GraphQL, Docker)..."
-                  className={inputClass}
-                />
-                <button
-                  type="button"
-                  onClick={handleAddSkill}
-                  className="px-4 py-2.5 rounded-xl bg-[var(--theme-primary-btn-bg)] text-[var(--theme-primary-btn-text)] font-semibold text-xs flex items-center gap-1.5 shrink-0 hover:opacity-90 transition-opacity shadow-xs"
-                >
-                  <Plus size={15} />
-                  <span>Add</span>
-                </button>
-              </div>
-
-              <div className="p-4 rounded-xl bg-[var(--theme-surface-elevated)]/30 border border-[var(--theme-border)]">
-                {skills.length > 0 ? (
-                  <div className="flex flex-wrap gap-2">
-                    {skills.map((s, idx) => (
-                      <span
-                        key={idx}
-                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[var(--theme-surface-elevated)] border border-[var(--theme-border)] text-xs font-medium text-[var(--theme-text)] group"
-                      >
-                        <span>{s}</span>
-                        <button
-                          type="button"
-                          onClick={() => handleRemoveSkill(s)}
-                          className="text-[var(--theme-text-muted)] hover:text-red-400 transition-colors cursor-pointer"
-                        >
-                          <Trash2 size={12} />
-                        </button>
-                      </span>
-                    ))}
-                  </div>
-                ) : (
-                  <p className="text-xs text-[var(--theme-text-muted)] italic text-center py-4">
-                    No skills added yet. Type a skill above and press Add.
-                  </p>
-                )}
-              </div>
+              <SkillSelector
+                selectedSkills={skills}
+                onAddSkill={handleAddSkill}
+                onRemoveSkill={handleRemoveSkill}
+              />
             </div>
           )}
 
-          {/* TAB 3: EXPERIENCE */}
+          {/* TAB 3: WORK EXPERIENCE */}
           {activeTab === "experience" && (
             <div className="space-y-6">
               <div>
                 <h3 className="text-base font-bold text-[var(--theme-text)]">Work Experience</h3>
                 <p className="text-xs text-[var(--theme-text-muted)] mt-0.5">
-                  Record past positions, internships, and key career achievements.
+                  Add your past jobs, internships, and work dates.
                 </p>
               </div>
 
               {/* Add Experience Form */}
               <div className="p-5 rounded-xl bg-[var(--theme-surface-elevated)]/30 border border-[var(--theme-border)] space-y-4">
                 <h4 className="text-xs font-bold uppercase tracking-wider text-[var(--theme-accent-silver)]">
-                  + Add Experience Entry
+                  + Add Work Experience
                 </h4>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
@@ -822,37 +1137,100 @@ export default function EditProfile() {
                       type="text"
                       value={expForm.company}
                       onChange={(e) => setExpForm({ ...expForm, company: e.target.value })}
-                      placeholder="e.g. Google, Microsoft, Startup"
+                      placeholder="e.g. Acme Tech, Infosys, Startup"
                       className={inputClass}
                     />
                   </div>
                   <div>
-                    <label className={labelClass}>Role Title *</label>
-                    <input
-                      type="text"
+                    <label className={labelClass}>Job Role *</label>
+                    <select
                       value={expForm.role}
                       onChange={(e) => setExpForm({ ...expForm, role: e.target.value })}
-                      placeholder="e.g. Senior Frontend Architect"
                       className={inputClass}
-                    />
+                    >
+                      {JOB_ROLE_OPTIONS.map((roleOpt) => (
+                        <option key={roleOpt} value={roleOpt}>
+                          {roleOpt}
+                        </option>
+                      ))}
+                    </select>
                   </div>
-                  <div className="sm:col-span-2">
-                    <label className={labelClass}>Duration / Dates</label>
+
+                  {expForm.role === "Other" && (
+                    <div className="sm:col-span-2">
+                      <label className={labelClass}>Enter Your Job Role *</label>
+                      <input
+                        type="text"
+                        value={expForm.customRole}
+                        onChange={(e) => setExpForm({ ...expForm, customRole: e.target.value })}
+                        placeholder="e.g. Embedded Systems Engineer"
+                        className={inputClass}
+                      />
+                    </div>
+                  )}
+
+                  <div>
+                    <label className={labelClass}>Start Date *</label>
+                    <div className="relative">
+                      <input
+                        type="date"
+                        value={expForm.startDate}
+                        max={new Date().toISOString().split("T")[0]}
+                        onChange={(e) => setExpForm({ ...expForm, startDate: e.target.value })}
+                        className={inputClass}
+                      />
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className={labelClass}>
+                      End Date {!expForm.isCurrent && "*"}
+                    </label>
+                    {expForm.isCurrent ? (
+                      <div className="px-3.5 py-2.5 rounded-xl bg-[var(--theme-surface)] border border-[var(--theme-border)] text-xs font-semibold text-emerald-400">
+                        Present (Currently working here)
+                      </div>
+                    ) : (
+                      <input
+                        type="date"
+                        value={expForm.endDate}
+                        min={expForm.startDate || undefined}
+                        max={new Date().toISOString().split("T")[0]}
+                        onChange={(e) => setExpForm({ ...expForm, endDate: e.target.value })}
+                        className={inputClass}
+                      />
+                    )}
+                  </div>
+
+                  <div className="sm:col-span-2 flex items-center gap-2.5 pt-1">
                     <input
-                      type="text"
-                      value={expForm.duration}
-                      onChange={(e) => setExpForm({ ...expForm, duration: e.target.value })}
-                      placeholder="e.g. Jan 2022 – Present"
-                      className={inputClass}
+                      id="exp-currently-working"
+                      type="checkbox"
+                      checked={expForm.isCurrent}
+                      onChange={(e) =>
+                        setExpForm({
+                          ...expForm,
+                          isCurrent: e.target.checked,
+                          endDate: e.target.checked ? "" : expForm.endDate,
+                        })
+                      }
+                      className="w-4 h-4 rounded accent-[var(--theme-gold)] cursor-pointer"
                     />
+                    <label
+                      htmlFor="exp-currently-working"
+                      className="text-xs font-semibold text-[var(--theme-text)] cursor-pointer"
+                    >
+                      Currently working here
+                    </label>
                   </div>
+
                   <div className="sm:col-span-2">
                     <label className={labelClass}>Key Responsibilities & Impact</label>
                     <textarea
                       rows={3}
                       value={expForm.description}
                       onChange={(e) => setExpForm({ ...expForm, description: e.target.value })}
-                      placeholder="Led frontend performance migration reducing bundle size by 40%..."
+                      placeholder="Describe what you worked on and your main achievements..."
                       className={`${inputClass} resize-y`}
                     />
                   </div>
@@ -861,40 +1239,43 @@ export default function EditProfile() {
                 <button
                   type="button"
                   onClick={handleAddExperience}
-                  className="px-4 py-2 rounded-xl bg-[var(--theme-primary-btn-bg)] text-[var(--theme-primary-btn-text)] font-semibold text-xs flex items-center gap-1.5 hover:opacity-90 shadow-xs transition-opacity"
+                  className="px-4 py-2 rounded-xl bg-[var(--theme-primary-btn-bg)] text-[var(--theme-primary-btn-text)] font-semibold text-xs flex items-center gap-1.5 hover:opacity-90 shadow-xs transition-opacity cursor-pointer"
                 >
                   <Plus size={14} />
-                  <span>Add Role to List</span>
+                  <span>Add Experience</span>
                 </button>
               </div>
 
               {/* Existing List */}
               <div className="space-y-3">
-                {experience.map((exp, idx) => (
-                  <div
-                    key={idx}
-                    className="p-4 rounded-xl bg-[var(--theme-surface-elevated)]/50 border border-[var(--theme-border)] flex items-start justify-between gap-4"
-                  >
-                    <div className="min-w-0 flex-1">
-                      <h4 className="text-sm font-bold text-[var(--theme-text)]">{exp.role}</h4>
-                      <p className="text-xs text-[var(--theme-text-muted)] font-medium">
-                        {exp.company} {exp.duration ? `• ${exp.duration}` : ""}
-                      </p>
-                      {exp.description && (
-                        <p className="text-xs text-[var(--theme-text-muted)] mt-1.5 leading-relaxed whitespace-pre-line">
-                          {exp.description}
-                        </p>
-                      )}
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => setExperience(experience.filter((_, i) => i !== idx))}
-                      className="p-1.5 rounded-lg text-[var(--theme-text-muted)] hover:text-red-400 hover:bg-red-500/10 transition-colors shrink-0"
+                {experience.map((exp, idx) => {
+                  const dateLabel = formatExperienceDuration(exp);
+                  return (
+                    <div
+                      key={idx}
+                      className="p-4 rounded-xl bg-[var(--theme-surface-elevated)]/50 border border-[var(--theme-border)] flex items-start justify-between gap-4"
                     >
-                      <Trash2 size={14} />
-                    </button>
-                  </div>
-                ))}
+                      <div className="min-w-0 flex-1">
+                        <h4 className="text-sm font-bold text-[var(--theme-text)]">{exp.role}</h4>
+                        <p className="text-xs text-[var(--theme-text-muted)] font-medium">
+                          {exp.company} {dateLabel ? `• ${dateLabel}` : ""}
+                        </p>
+                        {exp.description && (
+                          <p className="text-xs text-[var(--theme-text-muted)] mt-1.5 leading-relaxed whitespace-pre-line">
+                            {exp.description}
+                          </p>
+                        )}
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setExperience(experience.filter((_, i) => i !== idx))}
+                        className="p-1.5 rounded-lg text-[var(--theme-text-muted)] hover:text-red-400 hover:bg-red-500/10 transition-colors shrink-0 cursor-pointer"
+                      >
+                        <Trash2 size={14} />
+                      </button>
+                    </div>
+                  );
+                })}
               </div>
             </div>
           )}
@@ -903,78 +1284,235 @@ export default function EditProfile() {
           {activeTab === "education" && (
             <div className="space-y-6">
               <div>
-                <h3 className="text-base font-bold text-[var(--theme-text)]">Education & Academics</h3>
+                <h3 className="text-base font-bold text-[var(--theme-text)]">Education</h3>
                 <p className="text-xs text-[var(--theme-text-muted)] mt-0.5">
-                  List university degrees, diplomas, and relevant coursework.
+                  Add your school, diploma, or university degrees.
                 </p>
               </div>
 
               {/* Add Education Form */}
               <div className="p-5 rounded-xl bg-[var(--theme-surface-elevated)]/30 border border-[var(--theme-border)] space-y-4">
                 <h4 className="text-xs font-bold uppercase tracking-wider text-[var(--theme-accent-silver)]">
-                  + Add Academic Degree
+                  + Add Education
                 </h4>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                   <div>
-                    <label className={labelClass}>Degree / Course Title *</label>
+                    <label className={labelClass}>Education Level *</label>
+                    <select
+                      value={eduForm.educationLevel}
+                      onChange={(e) => {
+                        const nextLevel = e.target.value;
+                        const nextDegrees = getDegreesForLevel(nextLevel);
+                        const nextDegree = nextDegrees[0] || "Other";
+                        const nextSpecs = getSpecializationsForDegree(nextDegree);
+                        setEduForm({
+                          ...eduForm,
+                          educationLevel: nextLevel,
+                          degree: nextDegree,
+                          customDegree: "",
+                          specialization: nextSpecs[0] || "Other",
+                          customSpecialization: "",
+                        });
+                      }}
+                      className={inputClass}
+                    >
+                      {EDUCATION_LEVELS.map((lvl) => (
+                        <option key={lvl} value={lvl}>
+                          {lvl}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className={labelClass}>Degree / Course *</label>
+                    <select
+                      value={eduForm.degree}
+                      onChange={(e) => {
+                        const nextDegree = e.target.value;
+                        const nextSpecs = getSpecializationsForDegree(nextDegree);
+                        setEduForm({
+                          ...eduForm,
+                          degree: nextDegree,
+                          customDegree: "",
+                          specialization: nextSpecs[0] || "Other",
+                          customSpecialization: "",
+                        });
+                      }}
+                      className={inputClass}
+                    >
+                      {getDegreesForLevel(eduForm.educationLevel).map((deg) => (
+                        <option key={deg} value={deg}>
+                          {deg}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  {eduForm.degree === "Other" && (
+                    <div className="sm:col-span-2">
+                      <label className={labelClass}>Enter Custom Degree / Course *</label>
+                      <input
+                        type="text"
+                        value={eduForm.customDegree}
+                        onChange={(e) => setEduForm({ ...eduForm, customDegree: e.target.value })}
+                        placeholder="e.g. Bachelor of Architecture"
+                        className={inputClass}
+                      />
+                    </div>
+                  )}
+
+                  <div>
+                    <label className={labelClass}>Specialization</label>
+                    <select
+                      value={eduForm.specialization}
+                      onChange={(e) =>
+                        setEduForm({
+                          ...eduForm,
+                          specialization: e.target.value,
+                          customSpecialization: "",
+                        })
+                      }
+                      className={inputClass}
+                    >
+                      {getSpecializationsForDegree(eduForm.degree).map((spec) => (
+                        <option key={spec} value={spec}>
+                          {spec}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  {eduForm.specialization === "Other" ? (
+                    <div>
+                      <label className={labelClass}>Enter Custom Specialization</label>
+                      <input
+                        type="text"
+                        value={eduForm.customSpecialization}
+                        onChange={(e) =>
+                          setEduForm({ ...eduForm, customSpecialization: e.target.value })
+                        }
+                        placeholder="e.g. Robotics"
+                        className={inputClass}
+                      />
+                    </div>
+                  ) : (
+                    <div>
+                      <label className={labelClass}>CGPA / Percentage</label>
+                      <input
+                        type="text"
+                        value={eduForm.CGPA}
+                        onChange={(e) => setEduForm({ ...eduForm, CGPA: e.target.value })}
+                        placeholder="e.g. 8.75 / 10.0 or 85%"
+                        className={inputClass}
+                      />
+                    </div>
+                  )}
+
+                  <div>
+                    <label className={labelClass}>Institution / College Name *</label>
                     <input
                       type="text"
-                      value={eduForm.degree}
-                      onChange={(e) => setEduForm({ ...eduForm, degree: e.target.value })}
-                      placeholder="e.g. B.Tech Computer Science"
+                      value={eduForm.institution}
+                      onChange={(e) => setEduForm({ ...eduForm, institution: e.target.value })}
+                      placeholder="e.g. Pune Institute of Technology"
                       className={inputClass}
                     />
                   </div>
+
                   <div>
-                    <label className={labelClass}>University / College *</label>
+                    <label className={labelClass}>University / Board</label>
                     <input
                       type="text"
                       value={eduForm.university}
                       onChange={(e) => setEduForm({ ...eduForm, university: e.target.value })}
-                      placeholder="e.g. Indian Institute of Technology"
+                      placeholder="e.g. Savitribai Phule Pune University / CBSE"
                       className={inputClass}
                     />
                   </div>
+
                   <div>
                     <label className={labelClass}>Start Year</label>
-                    <input
-                      type="text"
+                    <select
                       value={eduForm.started}
                       onChange={(e) => setEduForm({ ...eduForm, started: e.target.value })}
-                      placeholder="e.g. 2018"
                       className={inputClass}
-                    />
+                    >
+                      <option value="">Select Start Year</option>
+                      {YEAR_OPTIONS.map((yr) => (
+                        <option key={yr} value={yr}>
+                          {yr}
+                        </option>
+                      ))}
+                    </select>
                   </div>
+
                   <div>
-                    <label className={labelClass}>End / Graduation Year</label>
-                    <input
-                      type="text"
-                      value={eduForm.ended}
-                      onChange={(e) => setEduForm({ ...eduForm, ended: e.target.value })}
-                      placeholder="e.g. 2022"
-                      className={inputClass}
-                    />
+                    <label className={labelClass}>End Year</label>
+                    {eduForm.currentlyStudying ? (
+                      <div className="px-3.5 py-2.5 rounded-xl bg-[var(--theme-surface)] border border-[var(--theme-border)] text-xs font-semibold text-emerald-400">
+                        Present (Currently Studying)
+                      </div>
+                    ) : (
+                      <select
+                        value={eduForm.ended}
+                        onChange={(e) => setEduForm({ ...eduForm, ended: e.target.value })}
+                        className={inputClass}
+                      >
+                        <option value="">Select End Year</option>
+                        {YEAR_OPTIONS.map((yr) => (
+                          <option key={yr} value={yr}>
+                            {yr}
+                          </option>
+                        ))}
+                      </select>
+                    )}
                   </div>
-                  <div className="sm:col-span-2">
-                    <label className={labelClass}>CGPA / Grade Percentage</label>
+
+                  <div className="sm:col-span-2 flex items-center gap-2.5 pt-1">
                     <input
-                      type="text"
-                      value={eduForm.CGPA}
-                      onChange={(e) => setEduForm({ ...eduForm, CGPA: e.target.value })}
-                      placeholder="e.g. 8.75 / 10.0"
-                      className={inputClass}
+                      id="edu-currently-studying"
+                      type="checkbox"
+                      checked={eduForm.currentlyStudying}
+                      onChange={(e) =>
+                        setEduForm({
+                          ...eduForm,
+                          currentlyStudying: e.target.checked,
+                          ended: e.target.checked ? "" : eduForm.ended,
+                        })
+                      }
+                      className="w-4 h-4 rounded accent-[var(--theme-gold)] cursor-pointer"
                     />
+                    <label
+                      htmlFor="edu-currently-studying"
+                      className="text-xs font-semibold text-[var(--theme-text)] cursor-pointer"
+                    >
+                      Currently Studying
+                    </label>
                   </div>
+
+                  {eduForm.specialization === "Other" && (
+                    <div className="sm:col-span-2">
+                      <label className={labelClass}>CGPA / Percentage</label>
+                      <input
+                        type="text"
+                        value={eduForm.CGPA}
+                        onChange={(e) => setEduForm({ ...eduForm, CGPA: e.target.value })}
+                        placeholder="e.g. 8.75 / 10.0 or 85%"
+                        className={inputClass}
+                      />
+                    </div>
+                  )}
                 </div>
 
                 <button
                   type="button"
                   onClick={handleAddEducation}
-                  className="px-4 py-2 rounded-xl bg-[var(--theme-primary-btn-bg)] text-[var(--theme-primary-btn-text)] font-semibold text-xs flex items-center gap-1.5 hover:opacity-90 shadow-xs transition-opacity"
+                  className="px-4 py-2 rounded-xl bg-[var(--theme-primary-btn-bg)] text-[var(--theme-primary-btn-text)] font-semibold text-xs flex items-center gap-1.5 hover:opacity-90 shadow-xs transition-opacity cursor-pointer"
                 >
                   <Plus size={14} />
-                  <span>Add Degree to List</span>
+                  <span>Add Education</span>
                 </button>
               </div>
 
@@ -986,20 +1524,38 @@ export default function EditProfile() {
                     className="p-4 rounded-xl bg-[var(--theme-surface-elevated)]/50 border border-[var(--theme-border)] flex items-start justify-between gap-4"
                   >
                     <div className="min-w-0 flex-1">
-                      <h4 className="text-sm font-bold text-[var(--theme-text)]">{edu.degree}</h4>
-                      <p className="text-xs text-[var(--theme-text-muted)] font-medium">
-                        {edu.university} {edu.started || edu.ended ? `(${edu.started} – ${edu.ended})` : ""}
+                      <div className="flex flex-wrap items-center gap-2">
+                        <h4 className="text-sm font-bold text-[var(--theme-text)]">
+                          {edu.degree}
+                          {edu.specialization ? ` — ${edu.specialization}` : ""}
+                        </h4>
+                        {edu.educationLevel && (
+                          <span className="px-2 py-0.5 rounded-md bg-[var(--theme-surface)] border border-[var(--theme-border)] text-[10px] font-medium text-[var(--theme-text-muted)]">
+                            {edu.educationLevel}
+                          </span>
+                        )}
+                      </div>
+                      <p className="text-xs text-[var(--theme-text-muted)] font-medium mt-0.5">
+                        {edu.institution || edu.university}
+                        {edu.institution && edu.university && edu.institution !== edu.university
+                          ? ` (${edu.university})`
+                          : ""}
+                        {edu.started || edu.ended || edu.currentlyStudying
+                          ? ` • ${edu.started || ""} – ${
+                              edu.currentlyStudying ? "Present" : edu.ended || ""
+                            }`
+                          : ""}
                       </p>
                       {edu.CGPA && (
                         <p className="text-xs font-mono text-[var(--theme-accent-silver)] mt-1">
-                          Grade: {edu.CGPA}
+                          Score: {edu.CGPA}
                         </p>
                       )}
                     </div>
                     <button
                       type="button"
                       onClick={() => setEducation(education.filter((_, i) => i !== idx))}
-                      className="p-1.5 rounded-lg text-[var(--theme-text-muted)] hover:text-red-400 hover:bg-red-500/10 transition-colors shrink-0"
+                      className="p-1.5 rounded-lg text-[var(--theme-text-muted)] hover:text-red-400 hover:bg-red-500/10 transition-colors shrink-0 cursor-pointer"
                     >
                       <Trash2 size={14} />
                     </button>
@@ -1125,9 +1681,9 @@ export default function EditProfile() {
           {activeTab === "certs" && (
             <div className="space-y-6">
               <div>
-                <h3 className="text-base font-bold text-[var(--theme-text)]">Certifications & Accreditations</h3>
+                <h3 className="text-base font-bold text-[var(--theme-text)]">Certifications</h3>
                 <p className="text-xs text-[var(--theme-text-muted)] mt-0.5">
-                  Industry certifications, professional licenses, and course completions.
+                  Add your certificates, licenses, and course completions.
                 </p>
               </div>
 
@@ -1139,7 +1695,7 @@ export default function EditProfile() {
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                   <div>
-                    <label className={labelClass}>Certification Title *</label>
+                    <label className={labelClass}>Certification Name *</label>
                     <input
                       type="text"
                       value={certForm.name}
@@ -1159,21 +1715,41 @@ export default function EditProfile() {
                     />
                   </div>
                   <div>
-                    <label className={labelClass}>Issue Year</label>
+                    <label className={labelClass}>Issue Date *</label>
                     <input
-                      type="text"
-                      value={certForm.year}
-                      onChange={(e) => setCertForm({ ...certForm, year: e.target.value })}
-                      placeholder="e.g. 2024"
+                      type="date"
+                      value={certForm.issueDate}
+                      max={new Date().toISOString().split("T")[0]}
+                      onChange={(e) => setCertForm({ ...certForm, issueDate: e.target.value })}
                       className={inputClass}
                     />
                   </div>
                   <div>
-                    <label className={labelClass}>Verification URL</label>
+                    <label className={labelClass}>Expiration Date (Optional)</label>
+                    <input
+                      type="date"
+                      value={certForm.expirationDate}
+                      min={certForm.issueDate || undefined}
+                      onChange={(e) => setCertForm({ ...certForm, expirationDate: e.target.value })}
+                      className={inputClass}
+                    />
+                  </div>
+                  <div>
+                    <label className={labelClass}>Credential ID (Optional)</label>
+                    <input
+                      type="text"
+                      value={certForm.credentialId}
+                      onChange={(e) => setCertForm({ ...certForm, credentialId: e.target.value })}
+                      placeholder="e.g. AWS-12345"
+                      className={inputClass}
+                    />
+                  </div>
+                  <div>
+                    <label className={labelClass}>Credential URL (Optional)</label>
                     <input
                       type="url"
-                      value={certForm.link}
-                      onChange={(e) => setCertForm({ ...certForm, link: e.target.value })}
+                      value={certForm.credentialUrl}
+                      onChange={(e) => setCertForm({ ...certForm, credentialUrl: e.target.value })}
                       placeholder="https://..."
                       className={inputClass}
                     />
@@ -1183,7 +1759,7 @@ export default function EditProfile() {
                 <button
                   type="button"
                   onClick={handleAddCert}
-                  className="px-4 py-2 rounded-xl bg-[var(--theme-primary-btn-bg)] text-[var(--theme-primary-btn-text)] font-semibold text-xs flex items-center gap-1.5 hover:opacity-90 shadow-xs transition-opacity"
+                  className="px-4 py-2 rounded-xl bg-[var(--theme-primary-btn-bg)] text-[var(--theme-primary-btn-text)] font-semibold text-xs flex items-center gap-1.5 hover:opacity-90 shadow-xs transition-opacity cursor-pointer"
                 >
                   <Plus size={14} />
                   <span>Add Certification</span>
@@ -1192,113 +1768,106 @@ export default function EditProfile() {
 
               {/* Existing List */}
               <div className="space-y-3">
-                {certifications.map((cert, idx) => (
-                  <div
-                    key={idx}
-                    className="p-4 rounded-xl bg-[var(--theme-surface-elevated)]/50 border border-[var(--theme-border)] flex items-start justify-between gap-4"
-                  >
-                    <div className="min-w-0 flex-1">
-                      <h4 className="text-sm font-bold text-[var(--theme-text)]">{cert.name}</h4>
-                      <p className="text-xs text-[var(--theme-text-muted)] font-medium">
-                        {cert.issuer} {cert.year ? `• ${cert.year}` : ""}
-                      </p>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => setCertifications(certifications.filter((_, i) => i !== idx))}
-                      className="p-1.5 rounded-lg text-[var(--theme-text-muted)] hover:text-red-400 hover:bg-red-500/10 transition-colors shrink-0 cursor-pointer"
-                    >
-                      <Trash2 size={14} />
-                    </button>
-                  </div>
-                ))}
-              </div>
-
-              {/* Volunteering & Community Initiatives */}
-              <div className="pt-6 border-t border-[var(--theme-border)] space-y-4">
-                <div>
-                  <h4 className="text-sm font-bold text-[var(--theme-text)]">Volunteering & Community Initiatives</h4>
-                  <p className="text-xs text-[var(--theme-text-muted)] mt-0.5">
-                    Showcase non-profit mentorship, open-source maintainership, or community leadership.
-                  </p>
-                </div>
-                <div className="p-4 rounded-2xl bg-[var(--theme-surface-elevated)]/40 border border-[var(--theme-border)] space-y-3">
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    <div>
-                      <label className="block text-[11px] font-bold text-[var(--theme-text-muted)] uppercase tracking-wider mb-1">
-                        Organization
-                      </label>
-                      <input
-                        type="text"
-                        placeholder="e.g. Humanitarian Org, Tech Meetup"
-                        value={volForm.organization}
-                        onChange={(e) => setVolForm({ ...volForm, organization: e.target.value })}
-                        className="w-full px-3 py-2 rounded-xl bg-[var(--theme-input-bg)] border border-[var(--theme-border)] text-xs text-[var(--theme-text)] focus:border-[var(--theme-border-silver)] focus:outline-none"
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-[11px] font-bold text-[var(--theme-text-muted)] uppercase tracking-wider mb-1">
-                        Role / Responsibility
-                      </label>
-                      <input
-                        type="text"
-                        placeholder="e.g. Lead Mentor, Workshop Host"
-                        value={volForm.role}
-                        onChange={(e) => setVolForm({ ...volForm, role: e.target.value })}
-                        className="w-full px-3 py-2 rounded-xl bg-[var(--theme-input-bg)] border border-[var(--theme-border)] text-xs text-[var(--theme-text)] focus:border-[var(--theme-border-silver)] focus:outline-none"
-                      />
-                    </div>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={handleAddVol}
-                    className="px-4 py-2 rounded-xl bg-[var(--theme-primary-btn-bg)] text-[var(--theme-primary-btn-text)] font-semibold text-xs flex items-center gap-1.5 hover:opacity-90 transition-opacity cursor-pointer"
-                  >
-                    <Plus size={14} />
-                    <span>Add Volunteering</span>
-                  </button>
-                </div>
-
-                <div className="space-y-3">
-                  {volunteering.map((vol, idx) => (
+                {certifications.map((cert, idx) => {
+                  const issueDisplay = cert.issueDate ? formatMonthYear(cert.issueDate) : cert.year || "";
+                  const expDisplay = cert.expirationDate ? formatMonthYear(cert.expirationDate) : "";
+                  const certLink = cert.credentialUrl || cert.link;
+                  return (
                     <div
                       key={idx}
                       className="p-4 rounded-xl bg-[var(--theme-surface-elevated)]/50 border border-[var(--theme-border)] flex items-start justify-between gap-4"
                     >
                       <div className="min-w-0 flex-1">
-                        <h4 className="text-sm font-bold text-[var(--theme-text)]">{vol.role}</h4>
+                        <h4 className="text-sm font-bold text-[var(--theme-text)]">{cert.name}</h4>
                         <p className="text-xs text-[var(--theme-text-muted)] font-medium">
-                          {vol.organization}
+                          {cert.issuer}
+                          {issueDisplay ? ` • Issued ${issueDisplay}` : ""}
+                          {expDisplay ? ` • Expires ${expDisplay}` : ""}
                         </p>
+                        {cert.credentialId && (
+                          <p className="text-[11px] font-mono text-[var(--theme-text-muted)] mt-1">
+                            ID: {cert.credentialId}
+                          </p>
+                        )}
+                        {certLink && (
+                          <a
+                            href={certLink}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-1 text-[11px] text-[var(--theme-gold)] hover:underline mt-1"
+                          >
+                            View Certificate <ExternalLink size={11} />
+                          </a>
+                        )}
                       </div>
                       <button
                         type="button"
-                        onClick={() => setVolunteering(volunteering.filter((_, i) => i !== idx))}
+                        onClick={() => setCertifications(certifications.filter((_, i) => i !== idx))}
                         className="p-1.5 rounded-lg text-[var(--theme-text-muted)] hover:text-red-400 hover:bg-red-500/10 transition-colors shrink-0 cursor-pointer"
                       >
                         <Trash2 size={14} />
                       </button>
                     </div>
-                  ))}
-                </div>
+                  );
+                })}
               </div>
             </div>
           )}
 
-          {/* TAB 7: PORTFOLIOS */}
+          {/* TAB 7: MY LINKS */}
           {activeTab === "links" && (
             <div className="space-y-6">
               <div>
-                <h3 className="text-base font-bold text-[var(--theme-text)]">Online Portfolios & Profiles</h3>
+                <h3 className="text-base font-bold text-[var(--theme-text)]">My Links</h3>
                 <p className="text-xs text-[var(--theme-text-muted)] mt-0.5">
-                  Link your professional social presence so recruiters can view code samples and work.
+                  Add your LinkedIn, GitHub, portfolio website, and other profile links.
                 </p>
               </div>
 
-              {/* Add Link Form */}
+              {/* Required Default Platform Links */}
               <div className="p-5 rounded-xl bg-[var(--theme-surface-elevated)]/30 border border-[var(--theme-border)] space-y-4">
                 <h4 className="text-xs font-bold uppercase tracking-wider text-[var(--theme-accent-silver)]">
-                  + Add Portfolio / Social Link
+                  Main Profile Links
+                </h4>
+
+                <div className="space-y-3.5">
+                  {DEFAULT_PORTFOLIO_PLATFORMS.map(({ key, label, placeholder }) => {
+                    const PlatformIcon =
+                      key === "LinkedIn" ? Linkedin : key === "GitHub" ? Github : Globe;
+                    const value = defaultLinks[key] || "";
+                    const hasUrlError = Boolean(value.trim()) && !isValidHttpUrl(value);
+                    return (
+                      <div key={key}>
+                        <label className={labelClass}>
+                          <span className="inline-flex items-center gap-1.5">
+                            <PlatformIcon size={14} className="text-[var(--theme-gold)]" />
+                            <span>{label}</span>
+                          </span>
+                        </label>
+                        <input
+                          type="url"
+                          value={value}
+                          onChange={(e) =>
+                            setDefaultLinks((prev) => ({ ...prev, [key]: e.target.value }))
+                          }
+                          placeholder={placeholder}
+                          className={`${inputClass} ${hasUrlError ? "border-red-500/80" : ""}`}
+                        />
+                        {hasUrlError && (
+                          <p className="text-[11px] text-red-400 mt-1">
+                            Please enter a valid web address (e.g., https://...).
+                          </p>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Add More Links */}
+              <div className="p-5 rounded-xl bg-[var(--theme-surface-elevated)]/30 border border-[var(--theme-border)] space-y-4">
+                <h4 className="text-xs font-bold uppercase tracking-wider text-[var(--theme-accent-silver)]">
+                  + Add More Links
                 </h4>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
@@ -1309,13 +1878,11 @@ export default function EditProfile() {
                       onChange={(e) => setLinkForm({ ...linkForm, platform: e.target.value })}
                       className={inputClass}
                     >
-                      <option value="LinkedIn">LinkedIn</option>
-                      <option value="GitHub">GitHub</option>
-                      <option value="Twitter">Twitter / X</option>
-                      <option value="Dribbble">Dribbble</option>
                       <option value="Behance">Behance</option>
-                      <option value="Instagram">Instagram</option>
-                      <option value="Personal Website">Personal Website</option>
+                      <option value="Dribbble">Dribbble</option>
+                      <option value="Stack Overflow">Stack Overflow</option>
+                      <option value="Medium">Medium</option>
+                      <option value="Twitter">Twitter / X</option>
                       <option value="Other">Other</option>
                     </select>
                   </div>
@@ -1334,44 +1901,46 @@ export default function EditProfile() {
                 <button
                   type="button"
                   onClick={handleAddLink}
-                  className="px-4 py-2 rounded-xl bg-[var(--theme-primary-btn-bg)] text-[var(--theme-primary-btn-text)] font-semibold text-xs flex items-center gap-1.5 hover:opacity-90 shadow-xs transition-opacity"
+                  className="px-4 py-2 rounded-xl bg-[var(--theme-primary-btn-bg)] text-[var(--theme-primary-btn-text)] font-semibold text-xs flex items-center gap-1.5 hover:opacity-90 shadow-xs transition-opacity cursor-pointer"
                 >
                   <Plus size={14} />
                   <span>Add Link</span>
                 </button>
               </div>
 
-              {/* Existing List */}
-              <div className="space-y-3">
-                {portfolioLinks.map((link, idx) => (
-                  <div
-                    key={idx}
-                    className="p-4 rounded-xl bg-[var(--theme-surface-elevated)]/50 border border-[var(--theme-border)] flex items-center justify-between gap-4"
-                  >
-                    <div className="min-w-0 flex-1">
-                      <h4 className="text-sm font-bold text-[var(--theme-text)]">{link.platform}</h4>
-                      <p className="text-xs text-[var(--theme-text-muted)] font-mono truncate">{link.url}</p>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => setPortfolioLinks(portfolioLinks.filter((_, i) => i !== idx))}
-                      className="p-1.5 rounded-lg text-[var(--theme-text-muted)] hover:text-red-400 hover:bg-red-500/10 transition-colors shrink-0"
+              {/* Additional Links List */}
+              {extraLinks.length > 0 && (
+                <div className="space-y-3">
+                  {extraLinks.map((link, idx) => (
+                    <div
+                      key={idx}
+                      className="p-4 rounded-xl bg-[var(--theme-surface-elevated)]/50 border border-[var(--theme-border)] flex items-center justify-between gap-4"
                     >
-                      <Trash2 size={14} />
-                    </button>
-                  </div>
-                ))}
-              </div>
+                      <div className="min-w-0 flex-1">
+                        <h4 className="text-sm font-bold text-[var(--theme-text)]">{link.platform}</h4>
+                        <p className="text-xs text-[var(--theme-text-muted)] font-mono truncate">{link.url}</p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setExtraLinks(extraLinks.filter((_, i) => i !== idx))}
+                        className="p-1.5 rounded-lg text-[var(--theme-text-muted)] hover:text-red-400 hover:bg-red-500/10 transition-colors shrink-0 cursor-pointer"
+                      >
+                        <Trash2 size={14} />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
           )}
 
-          {/* TAB 8: PRIVACY & SYSTEM SETTINGS */}
+          {/* TAB 8: SETTINGS */}
           {activeTab === "privacy" && (
             <div className="space-y-6">
               <div>
-                <h3 className="text-base font-bold text-[var(--theme-text)]">Account, Theme & Privacy Settings</h3>
+                <h3 className="text-base font-bold text-[var(--theme-text)]">Account & Theme Settings</h3>
                 <p className="text-xs text-[var(--theme-text-muted)] mt-0.5">
-                  Configure recruiter visibility, platform appearance, and security credentials.
+                  Choose your profile visibility and website display theme.
                 </p>
               </div>
 
@@ -1381,13 +1950,13 @@ export default function EditProfile() {
                   Appearance Theme
                 </h4>
                 <p className="text-xs text-[var(--theme-text-muted)]">
-                  Choose between Dark (#050505), Light (#F8F9FA), or System Default mode.
+                  Choose between Dark, Light, or System Default mode.
                 </p>
                 <div className="grid grid-cols-3 gap-3 pt-2">
                   {[
-                    { id: "dark", label: "Dark Theme", icon: Moon, desc: "#050505 Monochromatic" },
-                    { id: "light", label: "Light Theme", icon: Sun, desc: "#F8F9FA Clean" },
-                    { id: "default", label: "System Default", icon: Laptop, desc: "OS Sync" },
+                    { id: "dark", label: "Dark Theme", icon: Moon, desc: "Dark Background" },
+                    { id: "light", label: "Light Theme", icon: Sun, desc: "Light Background" },
+                    { id: "default", label: "System Default", icon: Laptop, desc: "Device Sync" },
                   ].map((t) => {
                     const Icon = t.icon;
                     const isSelected = theme === t.id;
@@ -1419,7 +1988,7 @@ export default function EditProfile() {
                 <div>
                   <h4 className="text-sm font-bold text-[var(--theme-text)]">Recruiter Visibility</h4>
                   <p className="text-xs text-[var(--theme-text-muted)] mt-0.5">
-                    Allow verified recruiters and company hiring partners to find your dossier in talent searches.
+                    Allow employers and hiring managers to find your profile in candidate searches.
                   </p>
                 </div>
                 <label className="relative inline-flex items-center cursor-pointer shrink-0">
@@ -1431,22 +2000,6 @@ export default function EditProfile() {
                   />
                   <div className="w-11 h-6 bg-[var(--theme-surface-elevated)] peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-[var(--theme-text)] border border-[var(--theme-border)]"></div>
                 </label>
-              </div>
-
-              {/* Account Security Verification Status */}
-              <div className="p-5 rounded-xl bg-[var(--theme-surface-elevated)]/40 border border-[var(--theme-border)] flex items-center justify-between gap-4">
-                <div className="flex items-center gap-3">
-                  <ShieldCheck size={22} className="text-[var(--theme-accent-silver)] shrink-0" />
-                  <div>
-                    <h4 className="text-sm font-bold text-[var(--theme-text)]">Account Verification</h4>
-                    <p className="text-xs text-[var(--theme-text-muted)]">
-                      Your identity and verified email status is protected by JobOne encryption.
-                    </p>
-                  </div>
-                </div>
-                <span className="px-3 py-1 rounded-full bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 text-xs font-semibold shrink-0">
-                  Protected
-                </span>
               </div>
             </div>
           )}
@@ -1467,7 +2020,7 @@ export default function EditProfile() {
 
             <div className="flex items-center gap-3">
               <span className="text-xs text-[var(--theme-text-muted)] hidden sm:inline">
-                Changes will sync across all applications
+                Changes will update your profile everywhere
               </span>
               <button
                 type="button"
@@ -1483,7 +2036,7 @@ export default function EditProfile() {
                 ) : (
                   <>
                     <Save size={15} />
-                    <span>Save Profile Dossier</span>
+                    <span>Save Profile</span>
                   </>
                 )}
               </button>

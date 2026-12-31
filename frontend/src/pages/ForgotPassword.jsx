@@ -78,7 +78,7 @@ export default function ForgotPassword() {
           : `${API_BASE_URL}/user/reset-password`;
 
       const { data } = await axios.post(endpoint, { email: normalizedEmail, otp: cleanOtp, newPassword });
-      setMessage(data.message || "Password updated successfully! Redirecting to sign in...");
+      setMessage(data.message || "Password updated successfully! Redirecting to login...");
 
       setTimeout(() => {
         navigate(activeTab === "employer" ? "/login?tab=employer" : "/login?tab=user");
@@ -268,7 +268,7 @@ export default function ForgotPassword() {
                 </>
               ) : (
                 <>
-                  <span>Reset & Sign In</span>
+                  <span>Reset & Login</span>
                   <ArrowRight size={16} />
                 </>
               )}
@@ -283,7 +283,7 @@ export default function ForgotPassword() {
           className="inline-flex items-center gap-1.5 text-xs text-foreground/60 hover:text-foreground font-medium transition-colors"
         >
           <ArrowLeft size={14} />
-          <span>Return to Sign In</span>
+          <span>Return to Login</span>
         </Link>
       </div>
     </AuthLayout>

@@ -108,8 +108,8 @@ export default function HeroStatusPanel({ className = "" }) {
     executeProtectedAction({
       action: "resume_builder",
       requiredRole: "jobseeker",
-      title: "Sign in to access ATS Resume Builder",
-      subtitle: "Create a candidate profile or sign in to build and analyze formatted resumes.",
+      title: "Login to access ATS Resume Builder",
+      subtitle: "Create a candidate profile or login to build and analyze formatted resumes.",
       returnUrl: "/resume-builder",
       onExecute: () => navigate("/resume-builder"),
     });
@@ -120,7 +120,7 @@ export default function HeroStatusPanel({ className = "" }) {
     executeProtectedAction({
       action: "post_job",
       requiredRole: "employer",
-      title: "Sign in or create an Employer account to publish job opportunities",
+      title: "Login or create an Employer account to publish job opportunities",
       subtitle: "Verified employer credentials are required to post requisitions and manage recruitment.",
       returnUrl: "/createjob",
       onExecute: () => navigate("/createjob"),
@@ -132,7 +132,7 @@ export default function HeroStatusPanel({ className = "" }) {
     executeProtectedAction({
       action: "search_candidates",
       requiredRole: "employer",
-      title: "Sign in to access Candidate Talent Search",
+      title: "Login to access Candidate Talent Search",
       subtitle: "Verified employer credentials are required to search candidate databases.",
       returnUrl: "/candidates",
       onExecute: () => navigate("/candidates"),
@@ -371,14 +371,14 @@ export default function HeroStatusPanel({ className = "" }) {
                       <span>ATS Resume Builder</span>
                     </button>
 
-                    {/* Candidate Sign In */}
+                    {/* Candidate Login */}
                     <Link
                       to="/login"
                       state={{ tab: "user" }}
                       className="text-[var(--theme-text)] hover:text-[var(--theme-gold)] transition font-bold inline-flex items-center gap-1 text-[11px]"
                     >
                       <LogIn className="w-3.5 h-3.5 text-[var(--theme-gold)]" aria-hidden="true" />
-                      <span>Candidate Sign In →</span>
+                      <span>Candidate Login →</span>
                     </Link>
                   </div>
                 </div>
@@ -524,14 +524,14 @@ export default function HeroStatusPanel({ className = "" }) {
                       <span>Search Candidates</span>
                     </button>
 
-                    {/* Employer Sign In */}
+                    {/* Employer Login */}
                     <Link
                       to="/login"
                       state={{ tab: "employer" }}
                       className="text-[var(--theme-text)] hover:text-[var(--theme-gold)] transition font-bold inline-flex items-center gap-1 text-[11px]"
                     >
                       <LogIn className="w-3.5 h-3.5 text-[var(--theme-gold)]" aria-hidden="true" />
-                      <span>Employer Sign In →</span>
+                      <span>Employer Login →</span>
                     </Link>
                   </div>
                 </div>

@@ -28,6 +28,12 @@ import JobDetailsModal from "../../components/JobDetailsModal";
 import { API_BASE_URL } from "../../config/api";
 import { INDUSTRIES, normalizeIndustry } from "../../constants/taxonomy";
 import { useAuth } from "../../routes/Context";
+import {
+  MIN_PROFILE_COMPLETION_TO_APPLY,
+  PROFILE_COMPLETION_ERROR,
+  calculateProfileCompletion,
+  syncProfileCompletionToStorage,
+} from "../../utils/profileCompletion";
 
 export default function CandidateJobs() {
   const location = useLocation();
@@ -62,6 +68,10 @@ export default function CandidateJobs() {
   const [error, setError] = useState("");
   const [selectedJob, setSelectedJob] = useState(null);
   const [showMobileFilters, setShowMobileFilters] = useState(false);
+  const [profileScore, setProfileScore] = useState(() => {
+    const raw = user?.profileCompletion ?? user?.user?.profileCompletion;
+    return typeof raw === "number" ? raw : null;
+  });
 
   // Saved Jobs State
   const [savedJobIds, setSavedJobIds] = useState(() => {
@@ -178,6 +188,34 @@ export default function CandidateJobs() {
 
     fetchApplications();
   }, [user, token]);
+
+  // Fetch Candidate profile completion percentage for 70% apply gate
+  useEffect(() => {
+    const resolvedUserId =
+      user?.userId || user?.id || user?._id || user?.user?.id || user?.user?._id;
+    const activeToken = token || localStorage.getItem("userToken");
+    if (!resolvedUserId || !activeToken) return;
+
+    axios
+      .get(`${API_BASE_URL}/users/${resolvedUserId}`, {
+        headers: { Authorization: `Bearer ${activeToken}` },
+      })
+      .then((res) => {
+        const u = res.data?.user || res.data;
+        if (u) {
+          const score =
+            typeof res.data?.profileCompletion === "number"
+              ? res.data.profileCompletion
+              : calculateProfileCompletion(u).score;
+          setProfileScore(score);
+          syncProfileCompletionToStorage(u, score);
+        }
+      })
+      .catch(() => {});
+  }, [user, token]);
+
+  const isBelowMinCompletion =
+    profileScore !== null && profileScore < MIN_PROFILE_COMPLETION_TO_APPLY;
 
   // Toggle Saved Bookmark
   const toggleBookmark = (e, jobId) => {
@@ -502,7 +540,7 @@ export default function CandidateJobs() {
           <div className="md:hidden p-5 rounded-2xl bg-[var(--theme-surface)] border border-[var(--theme-border)] space-y-4 animate-in fade-in slide-in-from-top-2 duration-150">
             <div className="flex items-center justify-between pb-2 border-b border-[var(--theme-border)]">
               <span className="text-xs font-bold uppercase tracking-wider text-[var(--theme-text)]">
-                Filter Requisitions
+                Filter Jobs
               </span>
               <button
                 type="button"
@@ -555,7 +593,7 @@ export default function CandidateJobs() {
 
             <div>
               <label className="text-[11px] font-mono text-[var(--theme-text-muted)] uppercase block mb-1.5">
-                Engagement Type
+                Job Type
               </label>
               <div className="grid grid-cols-4 gap-1.5">
                 {[
@@ -599,13 +637,30 @@ export default function CandidateJobs() {
           </div>
         )}
 
+        {isBelowMinCompletion && (
+          <div className="p-4 rounded-2xl border border-amber-500/40 bg-amber-500/10 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="text-xs sm:text-sm text-[var(--theme-text)]">
+              <span className="font-bold text-amber-400">Profile {profileScore}% complete:</span>{" "}
+              {PROFILE_COMPLETION_ERROR}
+            </div>
+            <button
+              type="button"
+              onClick={() => navigate("/editprofile")}
+              className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-[var(--theme-gold)] text-black text-xs font-bold hover:opacity-90 shrink-0 cursor-pointer"
+            >
+              <span>Complete Profile</span>
+              <ArrowRight size={13} />
+            </button>
+          </div>
+        )}
+
         {/* ======================================================== */}
         {/* RESULTS BAR: COUNT, SORT, & VIEW MODE                     */}
         {/* ======================================================== */}
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-[var(--theme-border)]">
           <div className="flex items-center gap-2">
             <h2 className="text-base sm:text-lg font-bold text-[var(--theme-text)] tracking-tight">
-              {loading ? "Searching..." : `${filteredJobs.length} Requisitions Available`}
+              {loading ? "Searching..." : `${filteredJobs.length} Jobs Available`}
             </h2>
             {activeFilterCount > 0 && (
               <span className="px-2 py-0.5 rounded-full text-[10px] font-mono font-semibold bg-[var(--theme-surface-elevated)] border border-[var(--theme-border-silver)] text-[var(--theme-accent-silver)]">
@@ -836,6 +891,18 @@ export default function CandidateJobs() {
                           <span className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl text-xs font-semibold bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
                             <Check size={13} /> Applied
                           </span>
+                        ) : isBelowMinCompletion ? (
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              navigate("/editprofile");
+                            }}
+                            title={PROFILE_COMPLETION_ERROR}
+                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/40 text-amber-400 transition-all cursor-pointer"
+                          >
+                            <span>Complete Profile ({profileScore}%)</span>
+                          </button>
                         ) : (
                           <button
                             type="button"
@@ -951,6 +1018,18 @@ export default function CandidateJobs() {
                       <span className="inline-flex items-center gap-1 px-3.5 py-2 rounded-xl text-xs font-semibold bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 min-h-[38px]">
                         <Check size={14} /> Applied
                       </span>
+                    ) : isBelowMinCompletion ? (
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          navigate("/editprofile");
+                        }}
+                        title={PROFILE_COMPLETION_ERROR}
+                        className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/40 text-amber-400 transition-all cursor-pointer min-h-[38px]"
+                      >
+                        <span>Complete Profile ({profileScore}%)</span>
+                      </button>
                     ) : (
                       <button
                         type="button"

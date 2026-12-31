@@ -346,7 +346,7 @@ export default function CandidateTopbar({
                   role="menuitem"
                 >
                   <User size={15} className="text-[var(--theme-accent-silver)] shrink-0" />
-                  <span>Full Profile Dossier</span>
+                  <span>My Profile</span>
                 </Link>
                 <Link
                   to="/myapplications"

@@ -5,6 +5,14 @@ import { User, Mail, Lock, Phone, ArrowRight, Eye, EyeOff, ShieldCheck } from "l
 import { API_BASE_URL } from "../config/api";
 import AuthLayout from "../components/AuthLayout";
 import GoogleAuthButton, { AuthDivider } from "../components/GoogleAuthButton";
+import {
+  getPhoneMaxLength,
+  handlePhoneKeyDown,
+  handlePhonePaste,
+  PHONE_DIGITS_ONLY_ERROR,
+  sanitizePhoneDigits,
+  validateClientPhone,
+} from "../utils/phoneValidation";
 
 export default function UserRegister() {
   const navigate = useNavigate();
@@ -13,6 +21,7 @@ export default function UserRegister() {
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [phone, setPhone] = useState("");
+  const [phoneError, setPhoneError] = useState("");
   const [countryCode, setCountryCode] = useState("+91");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
@@ -30,17 +39,15 @@ export default function UserRegister() {
   ];
 
   const handlePhoneChange = (e) => {
-    const digits = e.target.value.replace(/\D/g, "");
-    if (countryCode === "+91") {
-      if (digits.length <= 10) setPhone(digits);
-    } else {
-      if (digits.length <= 15) setPhone(digits);
-    }
+    const { digits, hasInvalidChars } = sanitizePhoneDigits(e.target.value, countryCode);
+    setPhone(digits);
+    setPhoneError(hasInvalidChars ? PHONE_DIGITS_ONLY_ERROR : "");
   };
 
   const handleCountryCodeChange = (e) => {
     const newCode = e.target.value;
     setCountryCode(newCode);
+    setPhoneError("");
     if (newCode === "+91" && phone.length > 10) {
       setPhone(phone.slice(0, 10));
     }
@@ -62,23 +69,13 @@ export default function UserRegister() {
       return "Password must be at least 6 characters long.";
     }
 
-    if (!phone) {
-      return "Phone number is required.";
+    const phoneValidationMsg = validateClientPhone(phone, countryCode);
+    if (phoneValidationMsg) {
+      setPhoneError(phoneValidationMsg);
+      return phoneValidationMsg;
     }
 
-    if (countryCode === "+91") {
-      if (phone.length !== 10) {
-        return `Indian mobile number must be exactly 10 digits. You have entered ${phone.length} digit(s).`;
-      }
-      if (!/^[6-9]\d{9}$/.test(phone)) {
-        return "Invalid Indian mobile number. Mobile numbers must start with 6, 7, 8, or 9.";
-      }
-    } else {
-      if (phone.length < 7 || phone.length > 15) {
-        return `Mobile number must be between 7 and 15 digits. Entered: ${phone.length} digit(s).`;
-      }
-    }
-
+    setPhoneError("");
     return null;
   };
 
@@ -185,14 +182,37 @@ export default function UserRegister() {
               <Phone className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-[var(--theme-text-subtle)]" />
               <input
                 type="tel"
+                inputMode="numeric"
+                pattern="[0-9]*"
+                autoComplete="tel-national"
                 required
                 value={phone}
+                maxLength={getPhoneMaxLength(countryCode)}
+                onKeyDown={(e) => handlePhoneKeyDown(e, setPhoneError)}
+                onPaste={(e) =>
+                  handlePhonePaste(e, {
+                    currentValue: phone,
+                    countryCode,
+                    onValidDigits: setPhone,
+                    setPhoneError,
+                  })
+                }
                 onChange={handlePhoneChange}
-                placeholder="10-digit mobile"
-                className="w-full pl-10 pr-4 py-2.5 bg-[var(--theme-input-bg)] border border-[var(--theme-border)] text-[var(--theme-text)] placeholder-[var(--theme-input-placeholder)] text-xs sm:text-sm rounded-xl outline-none focus:border-[var(--theme-border-focus)] transition-colors"
+                aria-invalid={Boolean(phoneError)}
+                placeholder={countryCode === "+91" ? "10-digit mobile" : "Digits only"}
+                className={`w-full pl-10 pr-4 py-2.5 bg-[var(--theme-input-bg)] border text-[var(--theme-text)] placeholder-[var(--theme-input-placeholder)] text-xs sm:text-sm rounded-xl outline-none transition-colors ${
+                  phoneError
+                    ? "border-rose-500/70 focus:border-rose-500"
+                    : "border-[var(--theme-border)] focus:border-[var(--theme-border-focus)]"
+                }`}
               />
             </div>
           </div>
+          {phoneError && (
+            <p role="alert" className="mt-1.5 text-xs text-rose-400 font-medium">
+              {phoneError}
+            </p>
+          )}
         </div>
 
         {/* Password */}
@@ -253,7 +273,7 @@ export default function UserRegister() {
       <div className="text-center text-xs text-[var(--theme-text-muted)] mt-6 pt-5 border-t border-[var(--theme-border)]">
         Already registered?{" "}
         <Link to="/login" className="text-[var(--theme-text)] font-bold hover:underline">
-          Sign In here
+          Login here
         </Link>
       </div>
     </AuthLayout>

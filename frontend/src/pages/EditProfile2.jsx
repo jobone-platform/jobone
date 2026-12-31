@@ -25,6 +25,9 @@ import {
   Layers,
 } from "lucide-react";
 import CandidateLayout from "../components/candidate/CandidateLayout";
+import SkillSelector from "../components/candidate/SkillSelector";
+import { POPULAR_CITIES } from "../data/educationCatalog";
+import { syncProfileCompletionToStorage } from "../utils/profileCompletion";
 
 export default function EditProfile2() {
   const navigate = useNavigate();
@@ -40,6 +43,8 @@ export default function EditProfile2() {
     email: "",
     phone: "",
     gender: "",
+    city: "",
+    pincode: "",
     location: "",
     title: "",
     description: "",
@@ -47,8 +52,8 @@ export default function EditProfile2() {
   });
 
   const [skills, setSkills] = useState([]);
-  const [newSkill, setNewSkill] = useState("");
   const [genderError, setGenderError] = useState(false);
+  const [pincodeError, setPincodeError] = useState("");
 
   const showNotification = (msg, type = "success") => {
     setStatusMessage({ msg, type });
@@ -80,6 +85,8 @@ export default function EditProfile2() {
           email: data.email || "",
           phone: data.phone || "",
           gender: data.gender || "",
+          city: data.city || "",
+          pincode: data.pincode || "",
           location: data.location || "",
           title: data.title || "",
           description: data.description || "",
@@ -99,28 +106,45 @@ export default function EditProfile2() {
   }, [navigate, location]);
 
   const handleProfileChange = (e) => {
-    setProfile({ ...profile, [e.target.name]: e.target.value });
-    if (e.target.name === "gender" && e.target.value.trim() !== "") {
+    const { name, value } = e.target;
+    if (name === "pincode") {
+      const digitsOnly = value.replace(/\D/g, "").slice(0, 6);
+      setProfile((prev) => ({ ...prev, pincode: digitsOnly }));
+      setPincodeError(
+        digitsOnly && !/^\d{5,6}$/.test(digitsOnly)
+          ? "PIN Code must be 5 to 6 numeric digits."
+          : ""
+      );
+      return;
+    }
+    setProfile((prev) => ({ ...prev, [name]: value }));
+    if (name === "gender" && value.trim() !== "") {
       setGenderError(false);
     }
   };
 
-  const handleAddSkill = () => {
-    if (newSkill.trim() && !skills.includes(newSkill.trim())) {
-      setSkills([...skills, newSkill.trim()]);
-      setNewSkill("");
+  const handleAddSkill = (skillName) => {
+    const cleaned = String(skillName || "").trim();
+    if (!cleaned) return;
+    if (!skills.some((s) => s.toLowerCase() === cleaned.toLowerCase())) {
+      setSkills((prev) => [...prev, cleaned]);
     }
   };
 
   const handleRemoveSkill = (s) => {
-    setSkills(skills.filter((item) => item !== s));
+    setSkills((prev) => prev.filter((item) => item !== s));
   };
 
   const handleNextStep = () => {
     if (currentStep === 1) {
       if (!profile.gender || profile.gender.trim() === "") {
         setGenderError(true);
-        showNotification("Please select a gender before proceeding.", "error");
+        showNotification("Please select your gender before continuing.", "error");
+        return;
+      }
+      if (profile.pincode && !/^\d{5,6}$/.test(profile.pincode)) {
+        setPincodeError("PIN Code must be 5 to 6 numeric digits.");
+        showNotification("Please enter a valid PIN Code.", "error");
         return;
       }
       setCurrentStep(2);
@@ -133,7 +157,7 @@ export default function EditProfile2() {
     if (!profile.gender || profile.gender.trim() === "") {
       setGenderError(true);
       setCurrentStep(1);
-      showNotification("Gender is required by hiring partners.", "error");
+      showNotification("Gender is required to continue.", "error");
       return;
     }
 
@@ -153,12 +177,19 @@ export default function EditProfile2() {
         { headers: { Authorization: `Bearer ${storedUser.token}` } }
       );
 
+      syncProfileCompletionToStorage(data);
       localStorage.setItem(
         "userInfo",
-        JSON.stringify({ ...storedUser, ...data, isProfileComplete: true })
+        JSON.stringify({
+          ...storedUser,
+          ...data,
+          profileCompletion: data.profileCompletion,
+          isVerifiedStatus: data.isVerifiedStatus,
+          isProfileComplete: data.isProfileComplete,
+        })
       );
 
-      showNotification("Profile completed! Welcome to JobOne.", "success");
+      showNotification("Profile saved! Welcome to JobOne.", "success");
       setTimeout(() => navigate("/userdashboard"), 800);
     } catch (err) {
       console.error("Onboarding failed:", err);
@@ -217,9 +248,9 @@ export default function EditProfile2() {
               <div className="w-12 h-12 rounded-2xl bg-[var(--theme-surface-elevated)] border border-[var(--theme-border)] flex items-center justify-center text-[var(--theme-text)]">
                 <AlertTriangle size={24} className="text-[var(--theme-accent-silver)]" />
               </div>
-              <h3 className="text-lg font-black text-[var(--theme-text)]">Complete Your Candidate Profile</h3>
+              <h3 className="text-lg font-black text-[var(--theme-text)]">Complete Your Profile</h3>
               <p className="text-xs text-[var(--theme-text-muted)] leading-relaxed">
-                Before applying for verified positions, employers require verified identity details, gender demographic information, and your core technical skills.
+                Before applying for jobs, please fill in your basic details, gender, and main skills (at least 70% profile completion is required to apply).
               </p>
               <button
                 type="button"
@@ -263,16 +294,16 @@ export default function EditProfile2() {
           {currentStep === 1 && (
             <div className="space-y-6 animate-in fade-in duration-200">
               <div>
-                <h2 className="text-xl font-black text-[var(--theme-text)]">Personal Details & Role</h2>
+                <h2 className="text-xl font-black text-[var(--theme-text)]">Personal Information</h2>
                 <p className="text-xs text-[var(--theme-text-muted)] mt-1">
-                  Ensure your contact credentials and current professional standing are accurate.
+                  Enter your basic details, current city, and job title.
                 </p>
               </div>
 
               <div className="space-y-4">
                 <div>
                   <label className="block text-xs font-bold text-[var(--theme-text)] mb-1.5">
-                    Full Legal Name <span className="text-rose-500">*</span>
+                    Full Name <span className="text-rose-500">*</span>
                   </label>
                   <input
                     type="text"
@@ -317,15 +348,15 @@ export default function EditProfile2() {
                           : "border-[var(--theme-border)] text-[var(--theme-text)] focus:border-[var(--theme-border-silver)]"
                       }`}
                     >
-                      <option value="">Select Gender (Required)</option>
+                      <option value="">Select Gender</option>
                       <option value="Male">Male</option>
                       <option value="Female">Female</option>
-                      <option value="Other">Non-binary / Other</option>
+                      <option value="Other">Other</option>
                       <option value="Prefer not to say">Prefer not to say</option>
                     </select>
                     {genderError && (
                       <p className="text-[10px] text-rose-500 font-semibold mt-1">
-                        Gender is strictly required for candidate matching.
+                        Please select your gender.
                       </p>
                     )}
                   </div>
@@ -334,21 +365,62 @@ export default function EditProfile2() {
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div>
                     <label className="block text-xs font-bold text-[var(--theme-text)] mb-1.5">
-                      Target Role / Headline
+                      Candidate City
+                    </label>
+                    <input
+                      type="text"
+                      name="city"
+                      list="onboarding-popular-cities"
+                      value={profile.city}
+                      onChange={handleProfileChange}
+                      placeholder="e.g. Pune"
+                      className="w-full px-3.5 py-2.5 rounded-xl bg-[var(--theme-surface-elevated)] border border-[var(--theme-border)] text-[var(--theme-text)] text-xs sm:text-sm focus:outline-none focus:border-[var(--theme-border-silver)]"
+                    />
+                    <datalist id="onboarding-popular-cities">
+                      {POPULAR_CITIES.map((c) => (
+                        <option key={c} value={c} />
+                      ))}
+                    </datalist>
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-bold text-[var(--theme-text)] mb-1.5">
+                      PIN Code
+                    </label>
+                    <input
+                      type="text"
+                      name="pincode"
+                      inputMode="numeric"
+                      maxLength={6}
+                      value={profile.pincode}
+                      onChange={handleProfileChange}
+                      placeholder="e.g. 560001"
+                      className="w-full px-3.5 py-2.5 rounded-xl bg-[var(--theme-surface-elevated)] border border-[var(--theme-border)] text-[var(--theme-text)] text-xs sm:text-sm focus:outline-none focus:border-[var(--theme-border-silver)]"
+                    />
+                    {pincodeError && (
+                      <p className="text-[10px] text-rose-500 font-semibold mt-1">{pincodeError}</p>
+                    )}
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div>
+                    <label className="block text-xs font-bold text-[var(--theme-text)] mb-1.5">
+                      Job Title
                     </label>
                     <input
                       type="text"
                       name="title"
                       value={profile.title}
                       onChange={handleProfileChange}
-                      placeholder="e.g. Frontend Engineer"
+                      placeholder="e.g. Frontend Developer"
                       className="w-full px-3.5 py-2.5 rounded-xl bg-[var(--theme-surface-elevated)] border border-[var(--theme-border)] text-[var(--theme-text)] text-xs sm:text-sm focus:outline-none focus:border-[var(--theme-border-silver)]"
                     />
                   </div>
 
                   <div>
                     <label className="block text-xs font-bold text-[var(--theme-text)] mb-1.5">
-                      Location / Preferred City
+                      Target Location
                     </label>
                     <div className="relative">
                       <input
@@ -366,7 +438,7 @@ export default function EditProfile2() {
 
                 <div>
                   <label className="block text-xs font-bold text-[var(--theme-text)] mb-1.5">
-                    Brief Bio / Executive Summary
+                    Profile Summary
                   </label>
                   <textarea
                     rows={3}
@@ -381,87 +453,21 @@ export default function EditProfile2() {
             </div>
           )}
 
-          {/* STEP 2: CORE SKILLS */}
+          {/* STEP 2: SKILLS */}
           {currentStep === 2 && (
             <div className="space-y-6 animate-in fade-in duration-200">
               <div>
-                <h2 className="text-xl font-black text-[var(--theme-text)]">Technical & Core Skills</h2>
+                <h2 className="text-xl font-black text-[var(--theme-text)]">Skills</h2>
                 <p className="text-xs text-[var(--theme-text-muted)] mt-1">
-                  Tag 3 or more skills so our recommendation engine matches you with relevant positions.
+                  Select 3 or more skills so employers can find your profile easily.
                 </p>
               </div>
 
-              <div className="flex gap-2">
-                <input
-                  type="text"
-                  value={newSkill}
-                  onChange={(e) => setNewSkill(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter") {
-                      e.preventDefault();
-                      handleAddSkill();
-                    }
-                  }}
-                  placeholder="Type a skill and press Enter (e.g. React, Node.js, Python)..."
-                  className="flex-1 px-3.5 py-2.5 rounded-xl bg-[var(--theme-surface-elevated)] border border-[var(--theme-border)] text-[var(--theme-text)] text-xs sm:text-sm focus:outline-none focus:border-[var(--theme-border-silver)]"
-                />
-                <button
-                  type="button"
-                  onClick={handleAddSkill}
-                  className="px-4 py-2.5 rounded-xl bg-[var(--theme-text)] text-[var(--theme-bg)] text-xs font-bold hover:opacity-90 cursor-pointer"
-                >
-                  Add
-                </button>
-              </div>
-
-              {/* Suggestions */}
-              <div>
-                <p className="text-[11px] font-bold text-[var(--theme-text-muted)] mb-2 uppercase tracking-wider">
-                  Popular Suggestions:
-                </p>
-                <div className="flex flex-wrap gap-1.5">
-                  {["React", "Node.js", "TypeScript", "Python", "SQL", "TailwindCSS", "AWS", "Docker", "REST APIs"].map(
-                    (tag) => (
-                      <button
-                        key={tag}
-                        type="button"
-                        onClick={() => {
-                          if (!skills.includes(tag)) setSkills([...skills, tag]);
-                        }}
-                        className="px-2.5 py-1 rounded-lg bg-[var(--theme-surface-elevated)] border border-[var(--theme-border)] text-xs font-medium text-[var(--theme-text-muted)] hover:text-[var(--theme-text)] hover:border-[var(--theme-border-silver)] transition-colors cursor-pointer"
-                      >
-                        + {tag}
-                      </button>
-                    )
-                  )}
-                </div>
-              </div>
-
-              <div className="p-4 rounded-2xl bg-[var(--theme-surface-elevated)]/40 border border-[var(--theme-border)] min-h-[100px]">
-                {skills.length > 0 ? (
-                  <div className="flex flex-wrap gap-2">
-                    {skills.map((s, idx) => (
-                      <span
-                        key={idx}
-                        className="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-[var(--theme-surface)] border border-[var(--theme-border)] text-xs font-bold text-[var(--theme-text)] shadow-2xs"
-                      >
-                        <span>{s}</span>
-                        <button
-                          type="button"
-                          onClick={() => handleRemoveSkill(s)}
-                          className="p-0.5 rounded-md hover:bg-[var(--theme-surface-elevated)] text-[var(--theme-text-muted)] hover:text-[var(--theme-text)] cursor-pointer"
-                        >
-                          <Trash2 size={12} />
-                        </button>
-                      </span>
-                    ))}
-                  </div>
-                ) : (
-                  <p className="text-xs text-[var(--theme-text-muted)] text-center py-5 italic">
-                    No skills added yet. Add at least 3 skills to stand out.
-                  </p>
-                )}
-              </div>
+              <SkillSelector
+                selectedSkills={skills}
+                onAddSkill={handleAddSkill}
+                onRemoveSkill={handleRemoveSkill}
+              />
             </div>
           )}
 
@@ -474,7 +480,7 @@ export default function EditProfile2() {
                 </div>
                 <h2 className="text-xl font-black text-[var(--theme-text)]">You&apos;re All Set!</h2>
                 <p className="text-xs text-[var(--theme-text-muted)] mt-1 max-w-md mx-auto">
-                  Your baseline candidate dossier is configured. You can edit full work history, education, and credentials at any time in Profile Settings.
+                  Your basic profile is ready. You can add work experience, education, and certificates anytime in Profile Settings.
                 </p>
               </div>
 

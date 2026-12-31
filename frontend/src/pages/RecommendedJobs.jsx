@@ -22,10 +22,16 @@ import CandidateLayout from "../components/candidate/CandidateLayout";
 import JobDetailsModal from "../components/JobDetailsModal";
 import { API_BASE_URL } from "../config/api";
 import { useAuth } from "../routes/Context";
+import {
+  MIN_PROFILE_COMPLETION_TO_APPLY,
+  PROFILE_COMPLETION_ERROR,
+  calculateProfileCompletion,
+  syncProfileCompletionToStorage,
+} from "../utils/profileCompletion";
 
 export default function RecommendedJobs() {
   const navigate = useNavigate();
-  const { token } = useAuth();
+  const { user, token } = useAuth();
 
   const [recommendedJobs, setRecommendedJobs] = useState([]);
   const [fallbackJobs, setFallbackJobs] = useState([]);
@@ -34,6 +40,10 @@ export default function RecommendedJobs() {
   const [selectedJob, setSelectedJob] = useState(null);
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedIndustry, setSelectedIndustry] = useState("all");
+  const [profileScore, setProfileScore] = useState(() => {
+    const raw = user?.profileCompletion ?? user?.user?.profileCompletion;
+    return typeof raw === "number" ? raw : null;
+  });
 
   // Saved job IDs
   const [savedJobIds, setSavedJobIds] = useState(() => {
@@ -147,6 +157,30 @@ export default function RecommendedJobs() {
     fetchAllJobs();
   }, [fetchRecommendations]);
 
+  useEffect(() => {
+    const uid = user?.userId || user?.id || user?._id || user?.user?._id || user?.user?.id;
+    if (!uid || !activeToken) return;
+    axios
+      .get(`${API_BASE_URL}/users/${uid}`, {
+        headers: { Authorization: `Bearer ${activeToken}` },
+      })
+      .then((res) => {
+        const u = res.data?.user || res.data;
+        if (u) {
+          const score =
+            typeof res.data?.profileCompletion === "number"
+              ? res.data.profileCompletion
+              : calculateProfileCompletion(u).score;
+          setProfileScore(score);
+          syncProfileCompletionToStorage(u, score);
+        }
+      })
+      .catch(() => {});
+  }, [user, activeToken]);
+
+  const isBelowMinCompletion =
+    profileScore !== null && profileScore < MIN_PROFILE_COMPLETION_TO_APPLY;
+
   // Combined jobs list: recommendations first, then fallback
   const displayJobs = useMemo(() => {
     const baseList = recommendedJobs.length > 0 ? recommendedJobs : fallbackJobs;
@@ -245,6 +279,22 @@ export default function RecommendedJobs() {
           </div>
         )}
       </div>
+
+      {/* Profile Completion Notice */}
+      {isBelowMinCompletion && (
+        <div className="p-4 rounded-2xl border border-amber-500/40 bg-amber-500/10 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="text-xs sm:text-sm text-foreground">
+            <span className="font-bold text-amber-400">Profile {profileScore}% complete:</span>{" "}
+            {PROFILE_COMPLETION_ERROR}
+          </div>
+          <Link
+            to="/editprofile"
+            className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-[var(--theme-gold)] text-black text-xs font-bold hover:opacity-90 shrink-0"
+          >
+            Complete Profile <ArrowRight size={13} />
+          </Link>
+        </div>
+      )}
 
       {/* Jobs Grid */}
       {loading ? (
@@ -350,15 +400,26 @@ export default function RecommendedJobs() {
 
                   <div className="flex items-center justify-between text-xs pt-1">
                     <span className="text-silver font-medium group-hover:underline flex items-center gap-1">
-                      Inspect Requisition <ArrowRight size={12} />
+                      View Job <ArrowRight size={12} />
                     </span>
-                    <Link
-                      to={`/apply/${job._id}`}
-                      onClick={(e) => e.stopPropagation()}
-                      className="px-3.5 py-1.5 rounded-xl bg-[var(--theme-gold)] text-black font-bold text-xs hover:opacity-90 transition-opacity shadow-xs"
-                    >
-                      Apply
-                    </Link>
+                    {isBelowMinCompletion ? (
+                      <Link
+                        to="/editprofile"
+                        onClick={(e) => e.stopPropagation()}
+                        title={PROFILE_COMPLETION_ERROR}
+                        className="px-3 py-1.5 rounded-xl bg-amber-500/15 border border-amber-500/40 text-amber-400 font-bold text-xs hover:bg-amber-500/25 transition-colors"
+                      >
+                        Complete Profile
+                      </Link>
+                    ) : (
+                      <Link
+                        to={`/apply/${job._id}`}
+                        onClick={(e) => e.stopPropagation()}
+                        className="px-3.5 py-1.5 rounded-xl bg-[var(--theme-gold)] text-black font-bold text-xs hover:opacity-90 transition-opacity shadow-xs"
+                      >
+                        Apply
+                      </Link>
+                    )}
                   </div>
                 </div>
               </div>

@@ -161,8 +161,11 @@ export default function CandidateSidebar({
 
   const candidateName = userInfo?.name || userInfo?.user?.name || "Candidate";
   const candidateEmail = userInfo?.email || userInfo?.user?.email || "";
-  const isVerified = Boolean(userInfo?.isVerified || userInfo?.user?.isVerified || true);
-  const isProfileComplete = Boolean(userInfo?.isProfileComplete || userInfo?.user?.isProfileComplete);
+  const completionPct =
+    userInfo?.profileCompletion ??
+    userInfo?.user?.profileCompletion ??
+    (userInfo?.isProfileComplete ? 100 : 0);
+  const isProfileVerified = completionPct >= 70;
 
   const initials = candidateName
     .split(" ")
@@ -308,30 +311,32 @@ export default function CandidateSidebar({
         </div>
       )}
 
-      {/* Candidate Verification Status Pill (Matching EmployerSidebar hierarchy) */}
+      {/* Profile Completion Status Pill (Verified ONLY at >= 70% completion) */}
       {!isCollapsed || isMobile ? (
         <div className="px-4 py-2.5 border-b border-[var(--theme-border)]/60 bg-[var(--theme-surface-muted)]/30 shrink-0">
           <div className="flex items-center justify-between">
             <span className="text-[11px] font-medium text-[var(--theme-text-muted)]">
-              Status
+              Profile Status
             </span>
             <span
               className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[10px] font-semibold tracking-wide ${
-                isProfileComplete
+                isProfileVerified
                   ? "bg-emerald-500/10 text-emerald-400 border border-emerald-500/20"
                   : "bg-[var(--theme-gold-surface)] text-[var(--theme-gold)] border border-[var(--theme-gold-border)]"
               }`}
             >
-              <ShieldCheck size={11} />
-              {isProfileComplete ? "Complete" : isVerified ? "Verified Talent" : "Active Profile"}
+              {isProfileVerified && <ShieldCheck size={11} />}
+              {isProfileVerified ? "Verified" : `${completionPct}% Complete`}
             </span>
           </div>
         </div>
       ) : (
         <div className="py-2.5 flex justify-center border-b border-[var(--theme-border)]/60 shrink-0">
           <span
-            title="Candidate Profile Active"
-            className="w-2.5 h-2.5 rounded-full bg-[var(--theme-gold)] shadow-xs"
+            title={isProfileVerified ? "Verified Profile (70%+ complete)" : `${completionPct}% Profile Complete`}
+            className={`w-2.5 h-2.5 rounded-full shadow-xs ${
+              isProfileVerified ? "bg-emerald-400" : "bg-[var(--theme-gold)]"
+            }`}
           />
         </div>
       )}

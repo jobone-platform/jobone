@@ -86,7 +86,7 @@ export default function CompanyProfile() {
       <div className="min-h-screen bg-background text-foreground flex flex-col justify-center items-center">
         <Loader2 className="animate-spin text-[var(--theme-gold)] mb-3" size={36} />
         <p className="text-xs font-mono uppercase tracking-widest text-foreground/50">
-          Loading Enterprise Dossier...
+          Loading Company Profile...
         </p>
       </div>
     );
@@ -295,7 +295,7 @@ export default function CompanyProfile() {
           <div className="lg:col-span-1">
             <section className="bg-surface-1 rounded-3xl p-6 sm:p-7 border border-border shadow-sm sticky top-24 space-y-5">
               <h3 className="text-xs font-mono uppercase tracking-widest text-foreground/60 pb-3 border-b border-border">
-                Enterprise Dossier
+                Company Profile
               </h3>
 
               <div className="space-y-4 text-xs">

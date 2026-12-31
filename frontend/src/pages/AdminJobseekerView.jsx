@@ -55,7 +55,7 @@ export default function AdminJobseekerView() {
     try {
       const token = getAdminToken();
       if (!token) {
-        navigate("/admin/login");
+        navigate("/admin");
         return;
       }
       const { data } = await axios.get(
@@ -65,7 +65,7 @@ export default function AdminJobseekerView() {
       setJobseeker(data.user);
       setApplications(data.applications || []);
     } catch (err) {
-      alert(err.response?.data?.message || "Failed to load candidate dossier.");
+      alert(err.response?.data?.message || "Failed to load candidate profile.");
       navigate("/admin/dashboard?tab=allJobseekers");
     } finally {
       setLoading(false);
@@ -110,7 +110,7 @@ export default function AdminJobseekerView() {
           <Loader2 className="animate-spin text-[var(--theme-gold)]" size={20} />
         </div>
         <p className="text-xs font-mono font-medium text-[var(--theme-text-muted)]">
-          Retrieving Candidate Dossier...
+          Loading Candidate Profile...
         </p>
       </div>
     );

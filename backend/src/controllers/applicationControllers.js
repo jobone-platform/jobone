@@ -5,6 +5,7 @@ import Job from "../models/jobs.js";
 import User from "../models/users.js";
 import sendEmail from "../utils/sendEmail.js";
 import { logActivity } from '../utils/activitytrigger.js';
+import { calculateProfileCompletion } from '../utils/profileCompletion.js';
 
 export const createApplication = errorHandler(async (req, res) => {
   // FACT: Extract the new screeningAnswers array
@@ -30,6 +31,18 @@ export const createApplication = errorHandler(async (req, res) => {
   if (job.postedBy.toString() === userId.toString()) {
     res.status(400);
     throw new Error("You cannot apply to your own job");
+  }
+
+  // Enforce minimum 70% candidate profile completion on the server
+  const candidate = await User.findById(userId);
+  if (!candidate) {
+    res.status(404);
+    throw new Error("Candidate account not found");
+  }
+  const { score } = calculateProfileCompletion(candidate);
+  if (score < 70) {
+    res.status(403);
+    throw new Error("Complete at least 70% of your profile to apply for jobs.");
   }
 
   const existingApplication = await Application.findOne({

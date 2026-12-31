@@ -1348,7 +1348,7 @@ export default function CreateJob() {
             {/* Skills Suggestions */}
             <div>
               <label className="block text-xs font-bold text-[var(--theme-text)] mb-1.5">
-                Required Technical & Domain Skills <span className="text-red-400">*</span>
+                Required Skills <span className="text-red-400">*</span>
               </label>
               <SkillSuggestionsDropdown
                 selectedSkills={job.skillsRequired || []}

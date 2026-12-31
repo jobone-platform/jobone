@@ -4,6 +4,7 @@ import mammoth from "mammoth";
 import Job from "../models/jobs.js";
 import User from "../models/users.js";
 import { S3Client, GetObjectCommand } from "@aws-sdk/client-s3";
+import { calculateProfileCompletion } from "../utils/profileCompletion.js";
 
 let s3Client;
 const getS3Client = () => {
@@ -206,9 +207,18 @@ export const parseResume = expressAsyncHandler(async (req, res) => {
     const parsedData = JSON.parse(jsonString);
 
     // FACT: The database update correctly happens HERE, after parsedData actually exists.
-    await User.findByIdAndUpdate(userId, {
-        resumeData: parsedData
-    });
+    const updatedUser = await User.findByIdAndUpdate(
+      userId,
+      { resumeData: parsedData },
+      { new: true }
+    );
+    if (updatedUser) {
+      const completion = calculateProfileCompletion(updatedUser);
+      await User.updateOne(
+        { _id: userId },
+        { $set: { profileCompletion: completion.score, isProfileComplete: completion.canApply } }
+      );
+    }
 
     res.status(200).json(parsedData);
   } catch (error) {

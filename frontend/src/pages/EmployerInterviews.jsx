@@ -1259,7 +1259,7 @@ export default function EmployerInterviews() {
                     onClick={() => navigate(`/profile/${selectedEvent.candidate?._id}`)}
                     className="px-4 py-1.5 rounded-xl bg-foreground text-background font-mono text-xs font-bold hover:bg-silver transition-colors"
                   >
-                    View Dossier &rarr;
+                    View Profile &rarr;
                   </button>
                 </div>
               </motion.div>

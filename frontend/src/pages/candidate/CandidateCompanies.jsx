@@ -318,7 +318,7 @@ export default function CandidateCompanies() {
                       onClick={() => navigate(`/company/${company._id}`)}
                       className="text-[var(--theme-text-muted)] hover:text-[var(--theme-text)] font-semibold transition-colors flex items-center gap-1 cursor-pointer py-1"
                     >
-                      <span>Enterprise Dossier</span>
+                      <span>Company Profile</span>
                       <ExternalLink size={12} />
                     </button>
 

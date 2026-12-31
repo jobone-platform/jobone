@@ -56,7 +56,7 @@ const CANDIDATE_TOOLS = [
   },
   {
     icon: UserCheck,
-    title: "Verified Talent Dossier",
+    title: "Candidate Profile",
     description:
       "Present your skills, work history, education, and credentials directly to verified employers.",
     to: "/profile",

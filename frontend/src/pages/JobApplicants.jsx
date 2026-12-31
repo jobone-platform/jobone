@@ -394,7 +394,7 @@ export default function JobApplicants() {
         <div className="min-h-[60vh] flex flex-col items-center justify-center">
           <Loader2 className="animate-spin text-silver mb-3" size={36} />
           <p className="text-xs font-mono tracking-widest text-foreground/50 uppercase">
-            Loading Applicant Dossiers...
+            Loading Applicant Profiles...
           </p>
         </div>
       </EmployerLayout>
@@ -1542,7 +1542,7 @@ export default function JobApplicants() {
                     }}
                     className="w-full py-2.5 rounded-xl bg-foreground text-background font-mono text-xs font-bold hover:bg-silver transition-colors flex items-center justify-center gap-1.5"
                   >
-                    Open Full Profile Dossier <ChevronRight size={14} />
+                    Open Full Profile <ChevronRight size={14} />
                   </button>
                 </div>
               </motion.div>

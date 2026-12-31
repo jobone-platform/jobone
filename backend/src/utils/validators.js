@@ -40,46 +40,73 @@ export const validatePasswordStrength = (password) => {
   return { isValid: true };
 };
 
-export const validatePhone = (rawPhone, countryCode = '+91') => {
-  if (!rawPhone || typeof rawPhone !== 'string' || !rawPhone.trim()) {
+export const PHONE_DIGITS_ONLY_ERROR =
+  'Please enter a valid phone number using digits only.';
+
+const COUNTRY_CODE_REGEX = /^\+\d{1,4}$/;
+
+export const validatePhone = (rawPhone, countryCode) => {
+  if (rawPhone === undefined || rawPhone === null) {
+    return { isValid: false, message: 'Phone number is required' };
+  }
+  if (typeof rawPhone !== 'string' && typeof rawPhone !== 'number') {
+    return { isValid: false, message: PHONE_DIGITS_ONLY_ERROR };
+  }
+
+  const trimmed = String(rawPhone).trim();
+  if (!trimmed) {
     return { isValid: false, message: 'Phone number is required' };
   }
 
-  const trimmed = rawPhone.trim();
-  const cCode = (countryCode || '+91').trim();
+  const hasExplicitCountryCode =
+    countryCode !== undefined && countryCode !== null && String(countryCode).trim() !== '';
+  let cCode = hasExplicitCountryCode ? String(countryCode).trim() : '+91';
 
-  // If the phone number includes country code at start, separate them
-  let digitsOnly = trimmed;
-  if (digitsOnly.startsWith('+')) {
-    // If it starts with the specified country code
-    if (digitsOnly.startsWith(cCode)) {
-      digitsOnly = digitsOnly.slice(cCode.length).trim();
-    } else if (digitsOnly.startsWith('+91')) {
-      digitsOnly = digitsOnly.slice(3).trim();
-    }
-  }
-
-  // Check for invalid characters (letters or special symbols in digit part)
-  if (!/^\d+$/.test(digitsOnly)) {
+  if (!COUNTRY_CODE_REGEX.test(cCode)) {
     return {
       isValid: false,
-      message: 'Phone number must contain only numbers. Letters and special characters are not allowed.'
+      message: PHONE_DIGITS_ONLY_ERROR,
     };
   }
 
-  // Indian numbers: exactly 10 digits
-  if (cCode === '+91' || trimmed.startsWith('+91')) {
+  // Extract digits when number starts with a '+' country code prefix
+  let digitsOnly = trimmed;
+  if (digitsOnly.startsWith('+')) {
+    if (digitsOnly.startsWith(cCode)) {
+      digitsOnly = digitsOnly.slice(cCode.length).trim();
+    } else if (!hasExplicitCountryCode) {
+      const match = digitsOnly.match(/^(\+\d{1,4})\s*(.+)$/);
+      if (match) {
+        cCode = match[1];
+        digitsOnly = match[2].trim();
+      } else {
+        return { isValid: false, message: PHONE_DIGITS_ONLY_ERROR };
+      }
+    } else {
+      return { isValid: false, message: PHONE_DIGITS_ONLY_ERROR };
+    }
+  }
+
+  // Strictly reject any alphabetic characters, spaces, hyphens, or special symbols
+  if (!/^\d+$/.test(digitsOnly)) {
+    return {
+      isValid: false,
+      message: PHONE_DIGITS_ONLY_ERROR,
+    };
+  }
+
+  // Indian numbers: exactly 10 digits starting with 6, 7, 8, or 9
+  if (cCode === '+91') {
     if (digitsOnly.length !== 10) {
       return {
         isValid: false,
-        message: `Indian mobile number must be exactly 10 digits. Entered: ${digitsOnly.length} digits.`
+        message: `Indian mobile number must be exactly 10 digits. Entered: ${digitsOnly.length} digits.`,
       };
     }
-    // Must start with 6, 7, 8, or 9 for valid Indian mobile
     if (!/^[6-9]\d{9}$/.test(digitsOnly)) {
       return {
         isValid: false,
-        message: 'Invalid Indian mobile number. It must start with 6, 7, 8, or 9.'
+        message: 'Invalid Indian mobile number. It must start with 6, 7, 8, or 9.',
       };
     }
   } else {
@@ -87,18 +114,37 @@ export const validatePhone = (rawPhone, countryCode = '+91') => {
     if (digitsOnly.length < 7 || digitsOnly.length > 15) {
       return {
         isValid: false,
-        message: `Mobile number must be between 7 and 15 digits. Entered: ${digitsOnly.length} digits.`
+        message: `Mobile number must be between 7 and 15 digits. Entered: ${digitsOnly.length} digits.`,
       };
     }
   }
 
-  // Return formatted phone
   return {
     isValid: true,
     digits: digitsOnly,
+    countryCode: cCode,
     formatted: `${cCode}${digitsOnly}`,
-    rawDigits: digitsOnly
+    rawDigits: digitsOnly,
   };
+};
+
+/**
+ * Schema-level phone validator reusable across Mongoose models.
+ * Rejects alphabetic characters and invalid formats before database writes.
+ */
+export const isValidStoredPhone = (value, { allowPlaceholderPrefix = null } = {}) => {
+  if (!value || typeof value !== 'string') return false;
+  const trimmed = value.trim();
+  if (
+    allowPlaceholderPrefix &&
+    new RegExp(`^${escapeRegex(allowPlaceholderPrefix)}\\d+$`).test(trimmed)
+  ) {
+    return true;
+  }
+  if (/^\+91[6-9]\d{9}$/.test(trimmed)) return true;
+  if (/^\+(?!91)\d{1,4}\d{7,15}$/.test(trimmed)) return true;
+  if (/^[6-9]\d{9}$/.test(trimmed)) return true;
+  return false;
 };
 
 export const validateName = (name, fieldName = 'Name') => {
@@ -144,5 +190,114 @@ export const clampPagination = (page, limit, defaultLimit = 10, maxLimit = 50) =
   const parsedLimit = Math.min(Math.max(rawLimit, 1), maxLimit);
   const skip = (parsedPage - 1) * parsedLimit;
   return { page: parsedPage, limit: parsedLimit, skip };
+};
+
+export const validatePinCode = (rawPin) => {
+  if (rawPin === undefined || rawPin === null || String(rawPin).trim() === '') {
+    return { isValid: true, value: '' };
+  }
+  const trimmed = String(rawPin).trim();
+  if (!/^\d+$/.test(trimmed)) {
+    return { isValid: false, message: 'Please enter a valid PIN code using digits only.' };
+  }
+  if (!/^\d{5,6}$/.test(trimmed)) {
+    return { isValid: false, message: 'PIN code must be 5 to 6 numeric digits (6 digits for India).' };
+  }
+  return { isValid: true, value: trimmed };
+};
+
+export const validateUrlFormat = (rawUrl, label = 'URL') => {
+  if (!rawUrl || typeof rawUrl !== 'string' || !rawUrl.trim()) {
+    return { isValid: true, value: '' };
+  }
+  const trimmed = rawUrl.trim();
+  try {
+    const parsed = new URL(trimmed);
+    if (!['http:', 'https:'].includes(parsed.protocol)) {
+      return { isValid: false, message: `${label} must start with http:// or https://` };
+    }
+    return { isValid: true, value: trimmed };
+  } catch {
+    return { isValid: false, message: `Please enter a valid ${label} (e.g. https://example.com).` };
+  }
+};
+
+export const validateExperienceEntries = (entries) => {
+  if (!Array.isArray(entries)) {
+    return { isValid: false, message: 'Work experience must be an array.' };
+  }
+  for (const exp of entries) {
+    if (!exp || typeof exp !== 'object') continue;
+    const isCurrent = Boolean(exp.isCurrent);
+    if (exp.startDate && exp.endDate && !isCurrent) {
+      const start = new Date(exp.startDate);
+      const end = new Date(exp.endDate);
+      if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime())) {
+        return { isValid: false, message: 'Please select valid Start Date and End Date values for work experience.' };
+      }
+      if (end < start) {
+        return { isValid: false, message: 'Work experience End Date cannot be earlier than Start Date.' };
+      }
+    }
+  }
+  return { isValid: true };
+};
+
+export const validateEducationEntries = (entries) => {
+  if (!Array.isArray(entries)) {
+    return { isValid: false, message: 'Education must be an array.' };
+  }
+  for (const edu of entries) {
+    if (!edu || typeof edu !== 'object') continue;
+    if (!edu.currentlyStudying && edu.started && edu.ended) {
+      const s = parseInt(edu.started, 10);
+      const e = parseInt(edu.ended, 10);
+      if (!Number.isNaN(s) && !Number.isNaN(e) && e < s) {
+        return { isValid: false, message: 'Education End Year cannot be earlier than Start Year.' };
+      }
+    }
+  }
+  return { isValid: true };
+};
+
+export const validateCertificationEntries = (entries) => {
+  if (!Array.isArray(entries)) {
+    return { isValid: false, message: 'Certifications must be an array.' };
+  }
+  for (const cert of entries) {
+    if (!cert || typeof cert !== 'object') continue;
+    const issue = cert.issueDate || '';
+    const exp = cert.expirationDate || '';
+    if (issue && exp) {
+      const dIssue = new Date(issue);
+      const dExp = new Date(exp);
+      if (Number.isNaN(dIssue.getTime()) || Number.isNaN(dExp.getTime())) {
+        return { isValid: false, message: 'Please select valid Issue Date and Expiration Date values for certifications.' };
+      }
+      if (dExp < dIssue) {
+        return { isValid: false, message: 'Certification Expiration Date cannot be earlier than Issue Date.' };
+      }
+    }
+    const linkVal = cert.credentialUrl || cert.link;
+    if (linkVal) {
+      const urlCheck = validateUrlFormat(linkVal, 'Credential URL');
+      if (!urlCheck.isValid) return urlCheck;
+    }
+  }
+  return { isValid: true };
+};
+
+export const validatePortfolioLinks = (links) => {
+  if (!Array.isArray(links)) {
+    return { isValid: false, message: 'Profile links must be an array.' };
+  }
+  for (const item of links) {
+    if (!item || typeof item !== 'object') continue;
+    if (item.url && String(item.url).trim()) {
+      const urlCheck = validateUrlFormat(item.url, `${item.platform || 'Profile'} URL`);
+      if (!urlCheck.isValid) return urlCheck;
+    }
+  }
+  return { isValid: true };
 };
 

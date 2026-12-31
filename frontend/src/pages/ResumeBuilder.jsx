@@ -526,7 +526,7 @@ export default function ResumeBuilder() {
       setIsSyncModalOpen(false);
       setFeedback({
         type: "success",
-        message: "Resume synced successfully to your Candidate Dossier & Profile!",
+        message: "Resume synced successfully to your profile!",
       });
       setTimeout(() => setFeedback({ type: "", message: "" }), 4000);
     } catch (err) {

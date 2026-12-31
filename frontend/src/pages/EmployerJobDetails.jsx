@@ -132,7 +132,7 @@ export default function EmployerJobDetails() {
       <EmployerLayout activeTab="dashboard" title="Loading Position...">
         <div className="py-24 flex flex-col items-center justify-center text-[var(--theme-text-muted)]">
           <Loader2 size={36} className="animate-spin text-[var(--theme-accent-silver)] mb-4" />
-          <p className="text-sm font-semibold">Loading position dossier...</p>
+          <p className="text-sm font-semibold">Loading job details...</p>
         </div>
       </EmployerLayout>
     );
@@ -319,7 +319,7 @@ export default function EmployerJobDetails() {
             </div>
           )}
 
-          {/* Core Technical & Domain Skills */}
+          {/* Key Skills */}
           {(job.skillsRequired || []).length > 0 && (
             <div className="bg-[var(--theme-surface)] border border-[var(--theme-border)] rounded-2xl p-6 shadow-sm">
               <h2 className="text-sm sm:text-base font-bold text-[var(--theme-text)] mb-3 flex items-center gap-2">

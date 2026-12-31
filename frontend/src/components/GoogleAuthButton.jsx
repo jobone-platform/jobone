@@ -164,9 +164,9 @@ export default function GoogleAuthButton({
   // Handle Google popup errors or user cancellation
   const handleGoogleError = () => {
     setIsLoading(false);
-    console.warn("Google Sign-In popup closed or failed.");
+    console.warn("Google Login popup closed or failed.");
     if (onError) {
-      onError("Google Sign-In was cancelled or failed to open. Please check popup permissions and try again.");
+      onError("Google Login was cancelled or failed to open. Please check popup permissions and try again.");
     }
   };
 

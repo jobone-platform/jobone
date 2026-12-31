@@ -5,6 +5,14 @@ import { Building2, UserCheck, ShieldCheck, Mail, Phone, Lock, User, ArrowRight,
 import { API_BASE_URL } from "../config/api";
 import AuthLayout from "../components/AuthLayout";
 import GoogleAuthButton, { AuthDivider } from "../components/GoogleAuthButton";
+import {
+  getPhoneMaxLength,
+  handlePhoneKeyDown,
+  handlePhonePaste,
+  PHONE_DIGITS_ONLY_ERROR,
+  sanitizePhoneDigits,
+  validateClientPhone,
+} from "../utils/phoneValidation";
 
 const countryCodes = [
   { name: "India", code: "+91", flag: "🇮🇳" },
@@ -33,6 +41,7 @@ export default function EmployerRegister() {
 
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+  const [phoneError, setPhoneError] = useState("");
   const [success, setSuccess] = useState("");
   const [countryCode, setCountryCode] = useState("+91");
   const [showPassword, setShowPassword] = useState(false);
@@ -42,21 +51,15 @@ export default function EmployerRegister() {
   };
 
   const handleMobileChange = (e) => {
-    const digits = e.target.value.replace(/\D/g, "");
-    if (countryCode === "+91") {
-      if (digits.length <= 10) {
-        setFormData((prev) => ({ ...prev, mobile: digits }));
-      }
-    } else {
-      if (digits.length <= 15) {
-        setFormData((prev) => ({ ...prev, mobile: digits }));
-      }
-    }
+    const { digits, hasInvalidChars } = sanitizePhoneDigits(e.target.value, countryCode);
+    setFormData((prev) => ({ ...prev, mobile: digits }));
+    setPhoneError(hasInvalidChars ? PHONE_DIGITS_ONLY_ERROR : "");
   };
 
   const handleCountryCodeChange = (e) => {
     const newCode = e.target.value;
     setCountryCode(newCode);
+    setPhoneError("");
     if (newCode === "+91" && formData.mobile.length > 10) {
       setFormData((prev) => ({ ...prev, mobile: prev.mobile.slice(0, 10) }));
     }
@@ -79,22 +82,12 @@ export default function EmployerRegister() {
       return "Please enter a valid business email address.";
     }
 
-    if (!formData.mobile) {
-      return "Mobile phone number is required.";
+    const phoneValidationMsg = validateClientPhone(formData.mobile, countryCode);
+    if (phoneValidationMsg) {
+      setPhoneError(phoneValidationMsg);
+      return phoneValidationMsg;
     }
-
-    if (countryCode === "+91") {
-      if (formData.mobile.length !== 10) {
-        return `Indian mobile number must be exactly 10 digits. Entered: ${formData.mobile.length} digit(s).`;
-      }
-      if (!/^[6-9]\d{9}$/.test(formData.mobile)) {
-        return "Invalid Indian mobile number. Mobile numbers must start with 6, 7, 8, or 9.";
-      }
-    } else {
-      if (formData.mobile.length < 7 || formData.mobile.length > 15) {
-        return `Mobile number must be between 7 and 15 digits. Entered: ${formData.mobile.length} digit(s).`;
-      }
-    }
+    setPhoneError("");
 
     if (formData.userType === "Company" && !formData.companyName.trim()) {
       return "Company / Organization Name is required for company accounts.";
@@ -311,16 +304,38 @@ export default function EmployerRegister() {
                 type="tel"
                 name="mobile"
                 inputMode="numeric"
+                pattern="[0-9]*"
+                autoComplete="tel-national"
                 value={formData.mobile}
+                onKeyDown={(e) => handlePhoneKeyDown(e, setPhoneError)}
+                onPaste={(e) =>
+                  handlePhonePaste(e, {
+                    currentValue: formData.mobile,
+                    countryCode,
+                    onValidDigits: (digits) =>
+                      setFormData((prev) => ({ ...prev, mobile: digits })),
+                    setPhoneError,
+                  })
+                }
                 onChange={handleMobileChange}
-                placeholder={countryCode === "+91" ? "9876543210" : "Mobile number"}
-                maxLength={countryCode === "+91" ? 10 : 15}
+                aria-invalid={Boolean(phoneError)}
+                placeholder={countryCode === "+91" ? "9876543210" : "Digits only"}
+                maxLength={getPhoneMaxLength(countryCode)}
                 required
-                className="w-full pl-10 pr-4 py-2.5 rounded-xl bg-surface-2 border border-border text-foreground placeholder-foreground/40 text-sm font-mono tracking-wide focus:outline-none focus:border-silver/60 transition-colors"
+                className={`w-full pl-10 pr-4 py-2.5 rounded-xl bg-surface-2 border text-foreground placeholder-foreground/40 text-sm font-mono tracking-wide focus:outline-none transition-colors ${
+                  phoneError
+                    ? "border-rose-500/70 focus:border-rose-500"
+                    : "border-border focus:border-silver/60"
+                }`}
               />
               <Phone size={16} className="absolute left-3.5 top-3 text-foreground/40 pointer-events-none" />
             </div>
           </div>
+          {phoneError && (
+            <p role="alert" className="mt-1.5 text-xs text-rose-400 font-medium">
+              {phoneError}
+            </p>
+          )}
         </div>
 
         {/* Password */}
@@ -386,7 +401,7 @@ export default function EmployerRegister() {
         <p className="text-center text-xs text-foreground/70">
           Already have an employer account?{" "}
           <Link to="/login?tab=employer" className="text-foreground font-bold hover:underline">
-            Sign In
+            Login
           </Link>
         </p>
 

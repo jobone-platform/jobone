@@ -128,7 +128,7 @@ export default function AdminJobDetailDrawer({
               <Link
                 to={`/admin/job/${jobId}`}
                 className="p-2 rounded-xl bg-[var(--theme-surface)] hover:bg-[var(--theme-surface-elevated)] border border-[var(--theme-border)] text-[var(--theme-text-muted)] hover:text-[var(--theme-text)] transition-colors"
-                title="Full Moderation Dossier"
+                title="Full Job Review"
               >
                 <ExternalLink size={16} />
               </Link>
@@ -296,7 +296,7 @@ export default function AdminJobDetailDrawer({
               to={`/admin/job/${jobId}`}
               className="px-4 py-2 rounded-xl bg-[var(--theme-gold)] text-black text-xs font-mono font-bold hover:bg-[var(--theme-gold-bright)] transition-colors flex items-center gap-1.5 cursor-pointer shadow-md hover:shadow-lg"
             >
-              <span>Full Moderation Dossier</span>
+              <span>Full Job Review</span>
               <ExternalLink size={13} />
             </Link>
             <button
