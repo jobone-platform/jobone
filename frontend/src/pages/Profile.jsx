@@ -51,6 +51,7 @@ import {
 } from "react-icons/fa";
 import CandidateLayout from "../components/candidate/CandidateLayout";
 import SkillSelector from "../components/candidate/SkillSelector";
+import LocationDropdown from "../components/candidate/LocationDropdown";
 import {
   calculateProfileCompletion,
   syncProfileCompletionToStorage,
@@ -60,6 +61,7 @@ import {
 import {
   JOB_ROLE_OPTIONS,
   POPULAR_CITIES,
+  TARGET_LOCATION_OPTIONS,
   EDUCATION_LEVELS,
   getDegreesForLevel,
   getSpecializationsForDegree,
@@ -2596,19 +2598,15 @@ export default function Profile() {
                     <label className="block text-xs font-semibold text-[var(--theme-text-muted)] uppercase tracking-wider mb-1.5">
                       Candidate City
                     </label>
-                    <input
-                      type="text"
-                      list="profile-modal-cities"
+                    <LocationDropdown
+                      id="profile-modal-city-input"
+                      ariaLabel="Candidate City"
                       value={modalData.city || ""}
-                      onChange={(e) => setModalData({ ...modalData, city: e.target.value })}
-                      placeholder="e.g. Pune"
-                      className="w-full px-3 py-2.5 bg-[var(--theme-input-bg)] border border-[var(--theme-border)] rounded-xl text-xs sm:text-sm text-[var(--theme-text)] outline-none focus:border-[var(--theme-border-silver)] transition-colors"
+                      onChange={(val) => setModalData({ ...modalData, city: val })}
+                      options={POPULAR_CITIES}
+                      placeholder="Select or type city (e.g. Pune)"
+                      inputClassName="bg-[var(--theme-input-bg)]"
                     />
-                    <datalist id="profile-modal-cities">
-                      {POPULAR_CITIES.map((c) => (
-                        <option key={c} value={c} />
-                      ))}
-                    </datalist>
                   </div>
 
                   <div>
@@ -2636,12 +2634,14 @@ export default function Profile() {
                   <label className="block text-xs font-semibold text-[var(--theme-text-muted)] uppercase tracking-wider mb-1.5">
                     Target Location
                   </label>
-                  <input
-                    type="text"
+                  <LocationDropdown
+                    id="profile-modal-target-location-input"
+                    ariaLabel="Target Location"
                     value={modalData.location || ""}
-                    onChange={(e) => setModalData({ ...modalData, location: e.target.value })}
-                    placeholder="e.g. Bengaluru, India / Remote"
-                    className="w-full px-3 py-2.5 bg-[var(--theme-input-bg)] border border-[var(--theme-border)] rounded-xl text-xs sm:text-sm text-[var(--theme-text)] outline-none focus:border-[var(--theme-border-silver)] transition-colors"
+                    onChange={(val) => setModalData({ ...modalData, location: val })}
+                    options={TARGET_LOCATION_OPTIONS}
+                    placeholder="Select preferred work city or Remote"
+                    inputClassName="bg-[var(--theme-input-bg)]"
                   />
                 </div>
 

@@ -60,6 +60,14 @@ export const POPULAR_CITIES = [
   "Toronto",
 ];
 
+export const TARGET_LOCATION_OPTIONS = [
+  "Remote",
+  "Hybrid",
+  "Anywhere in India",
+  "Delhi NCR",
+  ...POPULAR_CITIES,
+];
+
 export const EDUCATION_LEVELS = [
   "10th / Secondary School",
   "12th / Higher Secondary",
