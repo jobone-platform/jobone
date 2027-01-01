@@ -38,6 +38,7 @@ import { fetch as tauriFetch } from "@tauri-apps/plugin-http";
 import { API_BASE_URL } from "../config/api";
 import CandidateLayout from "../components/candidate/CandidateLayout";
 import SkillSelector from "../components/candidate/SkillSelector";
+import LocationDropdown from "../components/candidate/LocationDropdown";
 import { useTheme } from "../routes/Context";
 import {
   MIN_PROFILE_COMPLETION_TO_APPLY,
@@ -48,6 +49,7 @@ import {
 import {
   JOB_ROLE_OPTIONS,
   POPULAR_CITIES,
+  TARGET_LOCATION_OPTIONS,
   EDUCATION_LEVELS,
   getDegreesForLevel,
   getSpecializationsForDegree,
@@ -1021,20 +1023,14 @@ export default function EditProfile() {
                   <label className={labelClass}>
                     Candidate City
                   </label>
-                  <input
-                    type="text"
-                    name="city"
-                    list="jobone-popular-cities"
+                  <LocationDropdown
+                    id="candidate-city-input"
+                    ariaLabel="Candidate City"
                     value={profile.city}
-                    onChange={handleProfileChange}
-                    placeholder="Enter or select your current city (e.g. Pune)"
-                    className={inputClass}
+                    onChange={(val) => setProfile((prev) => ({ ...prev, city: val }))}
+                    options={POPULAR_CITIES}
+                    placeholder="Select or type your current city (e.g. Pune)"
                   />
-                  <datalist id="jobone-popular-cities">
-                    {POPULAR_CITIES.map((city) => (
-                      <option key={city} value={city} />
-                    ))}
-                  </datalist>
                 </div>
 
                 <div>
@@ -1068,13 +1064,13 @@ export default function EditProfile() {
                   <label className={labelClass}>
                     Target Location
                   </label>
-                  <input
-                    type="text"
-                    name="location"
+                  <LocationDropdown
+                    id="target-location-input"
+                    ariaLabel="Target Location"
                     value={profile.location}
-                    onChange={handleProfileChange}
-                    placeholder="Preferred work city or Remote"
-                    className={inputClass}
+                    onChange={(val) => setProfile((prev) => ({ ...prev, location: val }))}
+                    options={TARGET_LOCATION_OPTIONS}
+                    placeholder="Select preferred work city or Remote"
                   />
                 </div>
               </div>

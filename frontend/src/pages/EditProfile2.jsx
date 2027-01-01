@@ -26,7 +26,8 @@ import {
 } from "lucide-react";
 import CandidateLayout from "../components/candidate/CandidateLayout";
 import SkillSelector from "../components/candidate/SkillSelector";
-import { POPULAR_CITIES } from "../data/educationCatalog";
+import LocationDropdown from "../components/candidate/LocationDropdown";
+import { POPULAR_CITIES, TARGET_LOCATION_OPTIONS } from "../data/educationCatalog";
 import { syncProfileCompletionToStorage } from "../utils/profileCompletion";
 
 export default function EditProfile2() {
@@ -367,20 +368,14 @@ export default function EditProfile2() {
                     <label className="block text-xs font-bold text-[var(--theme-text)] mb-1.5">
                       Candidate City
                     </label>
-                    <input
-                      type="text"
-                      name="city"
-                      list="onboarding-popular-cities"
+                    <LocationDropdown
+                      id="onboarding-city-input"
+                      ariaLabel="Candidate City"
                       value={profile.city}
-                      onChange={handleProfileChange}
-                      placeholder="e.g. Pune"
-                      className="w-full px-3.5 py-2.5 rounded-xl bg-[var(--theme-surface-elevated)] border border-[var(--theme-border)] text-[var(--theme-text)] text-xs sm:text-sm focus:outline-none focus:border-[var(--theme-border-silver)]"
+                      onChange={(val) => setProfile((prev) => ({ ...prev, city: val }))}
+                      options={POPULAR_CITIES}
+                      placeholder="Select or type your city (e.g. Pune)"
                     />
-                    <datalist id="onboarding-popular-cities">
-                      {POPULAR_CITIES.map((c) => (
-                        <option key={c} value={c} />
-                      ))}
-                    </datalist>
                   </div>
 
                   <div>
@@ -422,17 +417,14 @@ export default function EditProfile2() {
                     <label className="block text-xs font-bold text-[var(--theme-text)] mb-1.5">
                       Target Location
                     </label>
-                    <div className="relative">
-                      <input
-                        type="text"
-                        name="location"
-                        value={profile.location}
-                        onChange={handleProfileChange}
-                        placeholder="e.g. Bengaluru / Remote"
-                        className="w-full px-3.5 py-2.5 rounded-xl bg-[var(--theme-surface-elevated)] border border-[var(--theme-border)] text-[var(--theme-text)] text-xs sm:text-sm focus:outline-none focus:border-[var(--theme-border-silver)] pl-9"
-                      />
-                      <MapPin size={14} className="absolute left-3 top-3 text-[var(--theme-text-muted)]" />
-                    </div>
+                    <LocationDropdown
+                      id="onboarding-target-location-input"
+                      ariaLabel="Target Location"
+                      value={profile.location}
+                      onChange={(val) => setProfile((prev) => ({ ...prev, location: val }))}
+                      options={TARGET_LOCATION_OPTIONS}
+                      placeholder="Select preferred work city or Remote"
+                    />
                   </div>
                 </div>
 
