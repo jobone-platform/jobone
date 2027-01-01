@@ -71,7 +71,7 @@ export default function EmployerAdminView() {
     try {
       const token = getAdminToken();
       if (!token) {
-        navigate("/admin/login");
+        navigate("/admin");
         return;
       }
       const [{ data: empData }, { data: jobsData }] = await Promise.all([
@@ -208,7 +208,7 @@ export default function EmployerAdminView() {
           <Loader2 className="animate-spin text-[var(--theme-gold)]" size={20} />
         </div>
         <p className="text-xs font-mono font-medium text-[var(--theme-text-muted)]">
-          Loading Employer KYC Dossier...
+          Loading Employer Verification Details...
         </p>
       </div>
     );
@@ -273,7 +273,7 @@ export default function EmployerAdminView() {
               className="px-3.5 py-1.5 rounded-xl bg-[var(--theme-gold-surface)] hover:opacity-85 border border-[var(--theme-gold-border)] text-[var(--theme-gold)] text-xs font-mono font-semibold transition-colors flex items-center gap-1.5 cursor-pointer shadow-xs"
             >
               <Download size={13} />
-              <span>Export Dossier</span>
+              <span>Export Details</span>
             </button>
             <button
               type="button"

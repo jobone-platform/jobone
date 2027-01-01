@@ -37,6 +37,12 @@ import JobDetailsModal from "../components/JobDetailsModal";
 import ApplicationDetailsModal from "../components/ApplicationDetailsModal";
 import { API_BASE_URL } from "../config/api";
 import { useAuth } from "../routes/Context";
+import {
+  calculateProfileCompletion,
+  MIN_PROFILE_COMPLETION_TO_APPLY,
+  PROFILE_COMPLETION_ERROR,
+  syncProfileCompletionToStorage,
+} from "../utils/profileCompletion";
 
 export default function UserDashboard() {
   const navigate = useNavigate();
@@ -153,6 +159,7 @@ export default function UserDashboard() {
         const headers = activeAuthToken ? { Authorization: `Bearer ${activeAuthToken}` } : {};
         const { data } = await axios.get(`${API_BASE_URL}/user/${resolvedUserId}`, { headers });
         setProfileData(data);
+        syncProfileCompletionToStorage(data);
       } catch (err) {
         console.error("Failed to load candidate profile", err);
       } finally {
@@ -260,119 +267,11 @@ export default function UserDashboard() {
     fetchGeneralJobs();
   }, [fetchRecommendations]);
 
-  // --- 4. PROFILE COMPLETENESS CALCULATION (Real Metrics) ---
-  const { profileStrength, strengthTier, missingChecklist } = useMemo(() => {
-    let score = 0;
-    const missing = [];
-
-    const name = profileData?.name || user?.name;
-    const email = profileData?.email || user?.email;
-    const phone = profileData?.phone || profileData?.phoneNumber;
-    const headline = profileData?.description || profileData?.headline;
-
-    let skillsList = [];
-    if (Array.isArray(profileData?.skills)) skillsList = profileData.skills;
-    else if (typeof profileData?.skills === "string") {
-      try {
-        skillsList = JSON.parse(profileData.skills);
-      } catch {
-        skillsList = profileData.skills.split(",").filter(Boolean);
-      }
-    }
-
-    let experienceList = [];
-    if (Array.isArray(profileData?.experience)) experienceList = profileData.experience;
-    else if (typeof profileData?.experience === "string") {
-      try {
-        experienceList = JSON.parse(profileData.experience);
-      } catch (_err) {
-        /* ignore */
-      }
-    }
-
-    let educationList = [];
-    if (Array.isArray(profileData?.education)) educationList = profileData.education;
-    else if (typeof profileData?.education === "string") {
-      try {
-        educationList = JSON.parse(profileData.education);
-      } catch (_err) {
-        /* ignore */
-      }
-    }
-
-    const hasResume = !!(profileData?.resume || profileData?.resumeFileKey || profileData?.resumeData);
-
-    // Basic Contact info (20%)
-    if (name && email && phone) {
-      score += 20;
-    } else {
-      missing.push({
-        id: "contact",
-        label: "Contact Information",
-        description: "Add your full name, verified email, and phone number",
-        path: "/editprofile",
-      });
-    }
-
-    // Headline / Bio (15%)
-    if (headline && headline.length > 20) {
-      score += 15;
-    } else {
-      missing.push({
-        id: "headline",
-        label: "Professional Bio / Headline",
-        description: "Introduce your target role and expertise to hiring managers",
-        path: "/editprofile",
-      });
-    }
-
-    // Skills Matrix (20%)
-    if (skillsList.length >= 3) {
-      score += 20;
-    } else {
-      missing.push({
-        id: "skills",
-        label: "Core Skills (Min 3)",
-        description: `Add ${Math.max(1, 3 - skillsList.length)} more skill tags to improve AI matching`,
-        path: "/editprofile",
-      });
-    }
-
-    // Career History or Education (20%)
-    if (experienceList.length > 0 || educationList.length > 0) {
-      score += 20;
-    } else {
-      missing.push({
-        id: "history",
-        label: "Experience or Education",
-        description: "List at least one past job or university degree",
-        path: "/editprofile",
-      });
-    }
-
-    // Verified Resume / Documents (25%)
-    if (hasResume) {
-      score += 25;
-    } else {
-      missing.push({
-        id: "resume",
-        label: "Resume & Documents",
-        description: "Build an ATS resume or upload official documents",
-        path: "/candidate/resume-builder",
-      });
-    }
-
-    const tier =
-      score >= 85
-        ? "All-Star Profile"
-        : score >= 60
-        ? "Advanced Profile"
-        : score >= 40
-        ? "Intermediate Profile"
-        : "Needs Attention";
-
-    return { profileStrength: score, strengthTier: tier, missingChecklist: missing };
-  }, [profileData, user]);
+  // --- 4. PROFILE COMPLETENESS CALCULATION (Unified Shared Calculator) ---
+  const { profileStrength, strengthTier, missingChecklist, canApply, isVerifiedStatus } = useMemo(
+    () => calculateProfileCompletion(profileData, user),
+    [profileData, user]
+  );
 
   // --- 5. APPLICATION PIPELINE BREAKDOWN ---
   const { interviewApplications, activeApplicationsCount, shortlistedCount } = useMemo(() => {
@@ -481,11 +380,13 @@ export default function UserDashboard() {
               {/* Left Column: Greeting, Role Status & Quick Actions */}
               <div className="space-y-4 max-w-2xl">
                 <div className="flex flex-wrap items-center gap-2.5">
-                  <span className="inline-flex items-center gap-1.5 text-xs font-mono font-bold uppercase tracking-wider px-3 py-1 rounded-md bg-[var(--theme-gold-surface)] text-[var(--theme-gold)] border border-[var(--theme-gold-border)]">
-                    <ShieldCheck size={14} className="text-[var(--theme-gold)]" /> Active Candidate Workspace
-                  </span>
+                  {isVerifiedStatus && (
+                    <span className="inline-flex items-center gap-1.5 text-xs font-mono font-bold uppercase tracking-wider px-3 py-1 rounded-md bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
+                      <CheckCircle2 size={14} /> Verified
+                    </span>
+                  )}
                   <span className="text-xs text-muted-foreground font-mono">
-                    • Live Recruitment Sync
+                    Candidate Workspace
                   </span>
                 </div>
 
@@ -577,7 +478,19 @@ export default function UserDashboard() {
                   </div>
                 </div>
 
-                {missingChecklist.length > 0 ? (
+                {!canApply ? (
+                  <div className="pt-2.5 border-t border-border space-y-2 text-xs">
+                    <p className="text-[var(--theme-gold)] font-semibold">
+                      {PROFILE_COMPLETION_ERROR}
+                    </p>
+                    <Link
+                      to="/editprofile"
+                      className="inline-flex items-center gap-1 font-bold text-black bg-[var(--theme-gold)] px-3 py-1.5 rounded-lg hover:opacity-90"
+                    >
+                      Complete My Profile <ChevronRight size={14} />
+                    </Link>
+                  </div>
+                ) : missingChecklist.length > 0 ? (
                   <div className="pt-2.5 border-t border-border flex items-center justify-between text-xs">
                     <span className="text-muted-foreground truncate max-w-[210px]">
                       Next: <strong className="text-foreground">{missingChecklist[0].label}</strong>
@@ -591,7 +504,7 @@ export default function UserDashboard() {
                   </div>
                 ) : (
                   <div className="pt-2.5 border-t border-border flex items-center gap-2 text-xs text-emerald-400 font-semibold">
-                    <CheckCircle2 size={15} /> All profile credentials verified & active
+                    <CheckCircle2 size={15} /> Verified • Ready to apply for jobs
                   </div>
                 )}
               </div>
@@ -1080,15 +993,29 @@ export default function UserDashboard() {
 
                                 <div className="flex items-center justify-between text-xs pt-1">
                                   <span className="text-silver font-semibold group-hover:underline flex items-center gap-1">
-                                    Inspect Requisition <ArrowRight size={13} />
+                                    View Job <ArrowRight size={13} />
                                   </span>
-                                  <Link
-                                    to={`/apply/${job._id}`}
-                                    onClick={(e) => e.stopPropagation()}
-                                    className="px-3.5 py-1.5 rounded-xl bg-[var(--theme-gold)] text-black font-bold text-xs hover:opacity-90 transition-opacity shadow-xs"
-                                  >
-                                    Apply Now
-                                  </Link>
+                                  {canApply ? (
+                                    <Link
+                                      to={`/apply/${job._id}`}
+                                      onClick={(e) => e.stopPropagation()}
+                                      className="px-3.5 py-1.5 rounded-xl bg-[var(--theme-gold)] text-black font-bold text-xs hover:opacity-90 transition-opacity shadow-xs"
+                                    >
+                                      Apply Now
+                                    </Link>
+                                  ) : (
+                                    <button
+                                      type="button"
+                                      onClick={(e) => {
+                                        e.stopPropagation();
+                                        navigate("/editprofile");
+                                      }}
+                                      title={PROFILE_COMPLETION_ERROR}
+                                      className="px-3 py-1.5 rounded-xl bg-surface-elevated border border-[var(--theme-gold-border)] text-[var(--theme-gold)] font-semibold text-[11px] hover:bg-surface-hover transition-colors cursor-pointer"
+                                    >
+                                      Complete {MIN_PROFILE_COMPLETION_TO_APPLY}% Profile
+                                    </button>
+                                  )}
                                 </div>
                               </div>
                             </div>

@@ -33,7 +33,7 @@ const HERO_INLINE_LINKS = [
   { label: "Explore Jobs", to: "/jobs" },
   { label: "Build ATS Resume", to: "/resume-builder" },
   { label: "Create Profile", to: "/userregister" },
-  { label: "Sign In", to: "/login" },
+  { label: "Login", to: "/login" },
 ];
 
 const CANDIDATE_HIGHLIGHTS = [

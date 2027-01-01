@@ -9,6 +9,7 @@ import {
 import { protectAny, protect } from "../middleware/authorization.js";
 
 import { body } from "express-validator";
+import { validatePhone } from "../utils/validators.js";
 
 const router = express.Router();
 
@@ -24,7 +25,14 @@ const registerRules = [
     .isLength({ min: 6 }),
   body("phone", "Phone number is required")
     .notEmpty()
-    .trim(),
+    .trim()
+    .custom((value, { req }) => {
+      const check = validatePhone(value, req.body?.countryCode);
+      if (!check.isValid) {
+        throw new Error(check.message);
+      }
+      return true;
+    }),
 ];
 
 import { authLimiter, otpVerifyLimiter, otpResendLimiter } from "../middleware/rateLimiter.js";

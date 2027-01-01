@@ -209,7 +209,7 @@ export default function ExploreCompanies() {
                     </div>
 
                     <div className="pt-4 border-t border-border flex items-center justify-between text-xs font-semibold text-foreground/80 group-hover:text-foreground">
-                      <span>View Enterprise Dossier</span>
+                      <span>View Company Profile</span>
                       <ArrowRight size={14} className="group-hover:translate-x-1 transition-transform" />
                     </div>
                   </div>

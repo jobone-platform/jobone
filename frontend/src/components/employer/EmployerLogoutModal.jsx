@@ -53,7 +53,7 @@ export default function EmployerLogoutModal({ isOpen, onClose, onConfirm }) {
         </div>
 
         <p className="text-sm text-[var(--theme-text-muted)] leading-relaxed mb-6">
-          You are about to sign out of your Employer Dashboard. Active job listings and candidate pipelines will remain running, but you must sign in again to review applicants or edit postings.
+          You are about to sign out of your Employer Dashboard. Active job listings and candidate pipelines will remain running, but you must login again to review applicants or edit postings.
         </p>
 
         {/* Action Buttons */}

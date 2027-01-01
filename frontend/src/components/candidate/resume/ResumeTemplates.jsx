@@ -281,7 +281,7 @@ function ClassicTemplate({
       {!isHidden("education") && education.length > 0 && (
         <section className="mb-4 avoid-break">
           <h2 className="text-[11.5px] font-bold font-sans uppercase tracking-widest text-black border-b border-slate-300 pb-0.5 mb-2">
-            Education & Academic Credentials
+            Education
           </h2>
           <div className="space-y-2">
             {education.map((edu, idx) => (

@@ -304,7 +304,7 @@ export default function AdminActivityWorkspace({
                       to={act.link}
                       className="px-3 py-1.5 rounded-xl bg-[var(--theme-gold)] text-black text-xs font-mono font-bold hover:bg-[var(--theme-gold-bright)] transition-colors flex items-center gap-1.5 shadow-md hover:shadow-lg"
                     >
-                      <span>Open Dossier</span>
+                      <span>Open Record</span>
                       <ExternalLink size={13} />
                     </Link>
                   </div>

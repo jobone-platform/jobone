@@ -14,17 +14,55 @@ import {
   AlertCircle,
 } from "lucide-react";
 import { API_BASE_URL } from "../../config/api";
+import { useAuth } from "../../routes/Context";
+import {
+  MIN_PROFILE_COMPLETION_TO_APPLY,
+  PROFILE_COMPLETION_ERROR,
+  calculateProfileCompletion,
+  syncProfileCompletionToStorage,
+} from "../../utils/profileCompletion";
 
 export default function SavedJobsDrawer({
   isOpen,
   onClose,
   onOpenJobDetails,
 }) {
+  const { user, token } = useAuth();
   const [savedJobIds, setSavedJobIds] = useState([]);
   const [jobs, setJobs] = useState([]);
   const [loading, setLoading] = useState(false);
   const [showClearConfirm, setShowClearConfirm] = useState(false);
+  const [profileScore, setProfileScore] = useState(() => {
+    const raw = user?.profileCompletion ?? user?.user?.profileCompletion;
+    return typeof raw === "number" ? raw : null;
+  });
   const navigate = useNavigate();
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const uid = user?.userId || user?.id || user?._id || user?.user?._id || user?.user?.id;
+    const tk = token || localStorage.getItem("userToken");
+    if (!uid) return;
+    axios
+      .get(`${API_BASE_URL}/users/${uid}`, {
+        headers: tk ? { Authorization: `Bearer ${tk}` } : undefined,
+      })
+      .then((res) => {
+        const u = res.data?.user || res.data;
+        if (u) {
+          const score =
+            typeof res.data?.profileCompletion === "number"
+              ? res.data.profileCompletion
+              : calculateProfileCompletion(u).score;
+          setProfileScore(score);
+          syncProfileCompletionToStorage(u, score);
+        }
+      })
+      .catch(() => {});
+  }, [isOpen, user, token]);
+
+  const isBelowMinCompletion =
+    profileScore !== null && profileScore < MIN_PROFILE_COMPLETION_TO_APPLY;
 
   // Prevent background page scrolling when drawer is open
   useEffect(() => {
@@ -240,16 +278,30 @@ export default function SavedJobsDrawer({
                     <span className="text-[var(--theme-accent-silver)] font-medium group-hover:underline flex items-center gap-1">
                       View details <ArrowRight size={11} />
                     </span>
-                    <Link
-                      to={`/apply/${job._id}`}
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        onClose();
-                      }}
-                      className="px-3 py-1.5 rounded-lg bg-[var(--theme-gold)] text-black font-semibold text-[11px] hover:opacity-90 transition-opacity shadow-xs"
-                    >
-                      Apply Now
-                    </Link>
+                    {isBelowMinCompletion ? (
+                      <Link
+                        to="/editprofile"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onClose();
+                        }}
+                        title={PROFILE_COMPLETION_ERROR}
+                        className="px-3 py-1.5 rounded-lg bg-amber-500/15 border border-amber-500/40 text-amber-400 font-semibold text-[11px] hover:bg-amber-500/25 transition-colors"
+                      >
+                        Complete Profile ({profileScore}%)
+                      </Link>
+                    ) : (
+                      <Link
+                        to={`/apply/${job._id}`}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onClose();
+                        }}
+                        className="px-3 py-1.5 rounded-lg bg-[var(--theme-gold)] text-black font-semibold text-[11px] hover:opacity-90 transition-opacity shadow-xs"
+                      >
+                        Apply Now
+                      </Link>
+                    )}
                   </div>
                 </div>
               );

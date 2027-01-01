@@ -555,7 +555,7 @@ export default function HeroSection() {
                           onClick={() => navigate("/login")}
                           className="text-[var(--theme-text)] hover:underline font-bold cursor-pointer"
                         >
-                          Sign In
+                          Login
                         </button>
                       </p>
                     </div>

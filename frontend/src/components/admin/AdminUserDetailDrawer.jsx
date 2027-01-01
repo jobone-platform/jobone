@@ -295,7 +295,7 @@ export default function AdminUserDetailDrawer({
               to={`/admin/user/${userId}`}
               className="px-4 py-2 rounded-xl bg-[var(--theme-gold)] text-black text-xs font-mono font-bold hover:bg-[var(--theme-gold-bright)] transition-colors flex items-center gap-1.5 cursor-pointer shadow-md hover:shadow-lg"
             >
-              <span>Full Dossier</span>
+              <span>Full Profile</span>
               <ExternalLink size={13} />
             </Link>
             <button

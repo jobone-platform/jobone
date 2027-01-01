@@ -434,7 +434,7 @@ export default function Candidates() {
                     }
                     className="w-full py-2.5 rounded-xl bg-[var(--theme-gold)] text-black font-mono text-xs font-bold hover:bg-[var(--theme-gold-bright)] transition-all flex items-center justify-center gap-1.5 shadow-md hover:shadow-lg"
                   >
-                    View Full Profile Dossier <ChevronRight size={14} />
+                    View Full Profile <ChevronRight size={14} />
                   </button>
                 </div>
               </div>

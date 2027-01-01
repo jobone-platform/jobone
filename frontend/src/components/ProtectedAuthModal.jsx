@@ -48,27 +48,27 @@ export default function ProtectedAuthModal() {
   let ActionIcon = Lock;
 
   if (action === "apply") {
-    displayTitle = title || "Sign in to apply for this job";
+    displayTitle = title || "Login to apply for this job";
     displaySubtitle =
       subtitle ||
-      "Create a candidate profile or sign in to submit your direct application to this verified employer.";
+      "Create a candidate profile or login to submit your direct application to this verified employer.";
     ActionIcon = Send;
   } else if (action === "save_job") {
-    displayTitle = title || "Sign in to save this opportunity";
+    displayTitle = title || "Login to save this opportunity";
     displaySubtitle =
       subtitle ||
-      "Sign in to save this opportunity to your personal career workspace and track it across devices.";
+      "Login to save this opportunity to your personal career workspace and track it across devices.";
     ActionIcon = Bookmark;
   } else if (action === "post_job" || isEmployerAction) {
     displayTitle =
-      title || "Sign in or create an Employer account to publish job opportunities";
+      title || "Login or create an Employer account to publish job opportunities";
     displaySubtitle =
       subtitle ||
       "Verified employer credentials are required to post requisitions, review candidate pools, and schedule interviews.";
     ActionIcon = PlusCircle;
   } else if (!displayTitle) {
-    displayTitle = "Sign in to continue";
-    displaySubtitle = "Create an account or sign in to use this JobOne feature.";
+    displayTitle = "Login to continue";
+    displaySubtitle = "Create an account or login to use this JobOne feature.";
   }
 
   const handleSignIn = () => {
@@ -147,13 +147,13 @@ export default function ProtectedAuthModal() {
 
           {/* Action Buttons */}
           <div className="space-y-3">
-            {/* Primary Sign In Button */}
+            {/* Primary Login Button */}
             <button
               type="button"
               onClick={handleSignIn}
               className="w-full py-3.5 px-5 rounded-2xl bg-[var(--theme-gold)] hover:bg-[var(--theme-gold-bright)] text-black font-extrabold text-sm tracking-wide transition-all shadow-md flex items-center justify-center gap-2 cursor-pointer hover:scale-[1.01] active:scale-[0.99]"
             >
-              <span>{isEmployerAction ? "Employer Sign In" : "Sign In to Continue"}</span>
+              <span>{isEmployerAction ? "Employer Login" : "Login to Continue"}</span>
               <ArrowRight className="w-4 h-4 text-black" />
             </button>
 

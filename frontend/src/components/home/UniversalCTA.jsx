@@ -21,7 +21,7 @@ export default function UniversalCTA() {
     executeProtectedAction({
       action: "post_job",
       requiredRole: "employer",
-      title: "Sign in or create an Employer account to publish job opportunities",
+      title: "Login or create an Employer account to publish job opportunities",
       subtitle: "Verified employer credentials are required to post requisitions and manage recruitment.",
       returnUrl: "/createjob",
       onExecute: () => navigate("/createjob"),

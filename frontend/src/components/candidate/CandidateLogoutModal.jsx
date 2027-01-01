@@ -53,7 +53,7 @@ export default function CandidateLogoutModal({ isOpen, onClose, onConfirm }) {
         </div>
 
         <p className="text-sm text-[var(--theme-text-muted)] leading-relaxed mb-6">
-          You are about to sign out of your candidate workspace. Your applications, resumes, and saved jobs will remain safely stored, but you must sign in again to apply or view status updates.
+          You are about to sign out of your candidate workspace. Your applications, resumes, and saved jobs will remain safely stored, but you must login again to apply or view status updates.
         </p>
 
         {/* Action Buttons */}

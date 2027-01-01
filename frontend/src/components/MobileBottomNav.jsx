@@ -54,7 +54,7 @@ export default function MobileBottomNav() {
     "/employerregisteroption",
     "/forgot-password",
     "/reset-password",
-    "/admin/login",
+    "/admin",
   ];
   if (standaloneRoutes.includes(currentPath)) return null;
 

@@ -24,6 +24,8 @@ import {
   Sparkles,
 } from "lucide-react";
 import { API_BASE_URL } from "../config/api";
+import { calculateProfileCompletion } from "../utils/profileCompletion";
+import { formatExperienceDuration } from "../data/educationCatalog";
 
 export default function PublicProfile() {
   const { userId } = useParams();
@@ -237,16 +239,18 @@ export default function PublicProfile() {
             <div>
               <div className="flex items-center gap-2">
                 <h1 className="text-xl sm:text-2xl font-display font-bold text-[var(--theme-text)]">
-                  {applicationId ? "Applicant Dossier" : "Candidate Public Profile"}
+                  {applicationId ? "Applicant Profile" : "Candidate Public Profile"}
                 </h1>
-                <span className="px-2.5 py-0.5 rounded-full text-[10px] font-mono uppercase tracking-wider bg-[var(--theme-gold-surface)] border border-[var(--theme-gold-border)] text-[var(--theme-gold)]">
-                  Verified Candidate
-                </span>
+                {calculateProfileCompletion(profile).isVerifiedStatus && (
+                  <span className="px-2.5 py-0.5 rounded-full text-[10px] font-mono uppercase tracking-wider bg-emerald-500/15 border border-emerald-500/30 text-emerald-400">
+                    Verified
+                  </span>
+                )}
               </div>
               <p className="text-xs text-[var(--theme-text-muted)] mt-0.5">
                 {applicationId
-                  ? "Evaluation console for requisition candidate review"
-                  : "Verified professional portfolio & career credentials"}
+                  ? "Candidate review details"
+                  : "Public professional profile"}
               </p>
             </div>
           </div>
@@ -397,7 +401,7 @@ export default function PublicProfile() {
           </div>
         )}
 
-        {/* 2-Column Dossier Content */}
+        {/* 2-Column Profile Content */}
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
           {/* LEFT: CANDIDATE INFO & RESUME */}
           <div className="lg:col-span-1 space-y-6">
@@ -412,11 +416,18 @@ export default function PublicProfile() {
                 alt={profile.name}
                 className="w-24 h-24 rounded-full object-cover mx-auto border-2 border-[var(--theme-border-silver)] shadow-sm mb-4"
               />
-              <h2 className="text-xl font-display font-bold text-[var(--theme-text)]">
-                {profile.name}
-              </h2>
+              <div className="flex items-center justify-center gap-2">
+                <h2 className="text-xl font-display font-bold text-[var(--theme-text)]">
+                  {profile.name}
+                </h2>
+                {calculateProfileCompletion(profile).isVerifiedStatus && (
+                  <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-500/15 border border-emerald-500/30 text-emerald-400">
+                    Verified
+                  </span>
+                )}
+              </div>
               <p className="text-xs font-mono text-[var(--theme-accent-silver)] mt-0.5">
-                {profile.title || "Verified Candidate"}
+                {profile.title || "Candidate"}
               </p>
 
               <div className="mt-5 space-y-2 text-left text-xs">
@@ -428,10 +439,12 @@ export default function PublicProfile() {
                   <Phone size={14} className="text-[var(--theme-accent-silver)] shrink-0" />
                   <span>{profile.phone || "Not Disclosed"}</span>
                 </div>
-                {profile.location && (
+                {(profile.city || profile.location) && (
                   <div className="flex items-center gap-2.5 p-2.5 rounded-xl bg-[var(--theme-surface-elevated)] border border-[var(--theme-border)] text-[var(--theme-text)]">
                     <MapPin size={14} className="text-[var(--theme-accent-silver)] shrink-0" />
-                    <span>{profile.location}</span>
+                    <span>
+                      {[profile.city, profile.pincode].filter(Boolean).join(" - ") || profile.location}
+                    </span>
                   </div>
                 )}
               </div>
@@ -448,7 +461,7 @@ export default function PublicProfile() {
                   ) : (
                     <Download size={14} />
                   )}
-                  <span>Download Verified Resume</span>
+                  <span>Download Resume</span>
                 </button>
               ) : (
                 <div className="mt-5 p-3 rounded-xl bg-[var(--theme-surface-elevated)] border border-[var(--theme-border)] text-xs text-[var(--theme-text-muted)]">
@@ -520,7 +533,7 @@ export default function PublicProfile() {
             <div className="p-6 rounded-3xl bg-[var(--theme-surface)] border border-[var(--theme-border)] shadow-sm">
               <h3 className="text-xs font-mono uppercase tracking-widest text-[var(--theme-text-muted)] mb-3 flex items-center gap-1.5 font-bold">
                 <Code size={13} className="text-[var(--theme-accent-silver)]" />
-                <span>Competencies & Skills</span>
+                <span>Skills</span>
               </h3>
               <div className="flex flex-wrap gap-1.5">
                 {profile.skills?.length > 0 ? (
@@ -544,10 +557,10 @@ export default function PublicProfile() {
             {/* Professional Summary */}
             <div className="p-6 sm:p-8 rounded-3xl bg-[var(--theme-surface)] border border-[var(--theme-border)] shadow-sm">
               <h3 className="text-xs font-mono uppercase tracking-widest text-[var(--theme-text-muted)] mb-3 font-bold">
-                Candidate Summary
+                About Candidate
               </h3>
               <p className="text-xs sm:text-sm text-[var(--theme-text)] leading-relaxed whitespace-pre-wrap font-sans">
-                {profile.description || "No professional summary provided."}
+                {profile.description || "No summary provided."}
               </p>
             </div>
 
@@ -555,7 +568,7 @@ export default function PublicProfile() {
             <div className="p-6 sm:p-8 rounded-3xl bg-[var(--theme-surface)] border border-[var(--theme-border)] shadow-sm">
               <h3 className="text-xs font-mono uppercase tracking-widest text-[var(--theme-text-muted)] mb-5 flex items-center gap-2 font-bold">
                 <Briefcase size={14} className="text-[var(--theme-accent-silver)]" />
-                <span>Career Experience</span>
+                <span>Work Experience</span>
               </h3>
               <div className="space-y-6">
                 {profile.experience?.length > 0 ? (
@@ -567,7 +580,7 @@ export default function PublicProfile() {
                       </h4>
                       <p className="text-xs font-semibold text-[var(--theme-accent-silver)]">{exp.company}</p>
                       <p className="text-[10px] font-mono text-[var(--theme-text-muted)] uppercase tracking-wider mt-0.5 mb-2">
-                        {exp.duration}
+                        {formatExperienceDuration(exp)}
                       </p>
                       <p className="text-xs text-[var(--theme-text-muted)] leading-relaxed font-sans">
                         {exp.description}
@@ -584,7 +597,7 @@ export default function PublicProfile() {
             <div className="p-6 sm:p-8 rounded-3xl bg-[var(--theme-surface)] border border-[var(--theme-border)] shadow-sm">
               <h3 className="text-xs font-mono uppercase tracking-widest text-[var(--theme-text-muted)] mb-4 flex items-center gap-2 font-bold">
                 <GraduationCap size={14} className="text-[var(--theme-accent-silver)]" />
-                <span>Academic Background</span>
+                <span>Education</span>
               </h3>
               <div className="space-y-3">
                 {profile.education?.length > 0 ? (
@@ -596,12 +609,15 @@ export default function PublicProfile() {
                       <div>
                         <h4 className="font-semibold text-[var(--theme-text)] text-xs sm:text-sm">
                           {edu.degree}
+                          {edu.specialization ? ` — ${edu.specialization}` : ""}
                         </h4>
-                        <p className="text-xs text-[var(--theme-text-muted)]">{edu.university}</p>
+                        <p className="text-xs text-[var(--theme-text-muted)]">
+                          {edu.institution || edu.university}
+                        </p>
                       </div>
                       <div className="text-right">
                         <span className="block text-[10px] font-mono text-[var(--theme-text-muted)] uppercase">
-                          {edu.ended}
+                          {edu.currentlyStudying ? "Present" : edu.ended}
                         </span>
                         {edu.CGPA && (
                           <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-[var(--theme-surface)] border border-[var(--theme-border-silver)] text-[var(--theme-accent-silver)] mt-1 inline-block">
@@ -612,7 +628,7 @@ export default function PublicProfile() {
                     </div>
                   ))
                 ) : (
-                  <p className="text-xs text-[var(--theme-text-muted)] italic">No academic history added.</p>
+                  <p className="text-xs text-[var(--theme-text-muted)] italic">No education records added.</p>
                 )}
               </div>
             </div>
@@ -622,7 +638,7 @@ export default function PublicProfile() {
               <div className="p-6 sm:p-8 rounded-3xl bg-[var(--theme-surface)] border border-[var(--theme-border)] shadow-sm">
                 <h3 className="text-xs font-mono uppercase tracking-widest text-[var(--theme-text-muted)] mb-4 flex items-center gap-2 font-bold">
                   <Code size={14} className="text-[var(--theme-accent-silver)]" />
-                  <span>Verified Projects</span>
+                  <span>Projects</span>
                 </h3>
                 <div className="space-y-4">
                   {(profile.resumeData?.projects || profile.projects).map((proj, i) => (

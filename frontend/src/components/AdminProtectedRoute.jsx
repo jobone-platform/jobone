@@ -20,7 +20,7 @@ const AdminProtectedRoute = ({ children }) => {
 
   // 2. Unauthenticated check
   if (authStatus === "unauthenticated" || !token) {
-    return <Navigate to="/admin/login" state={{ from: location }} replace />;
+    return <Navigate to="/admin" state={{ from: location }} replace />;
   }
 
   // 3. Role-based check: Must be admin
@@ -31,7 +31,7 @@ const AdminProtectedRoute = ({ children }) => {
     if (role === "jobseeker") {
       return <Navigate to="/userdashboard" replace />;
     }
-    return <Navigate to="/admin/login" state={{ from: location }} replace />;
+    return <Navigate to="/admin" state={{ from: location }} replace />;
   }
 
   return children;

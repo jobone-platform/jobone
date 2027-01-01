@@ -81,7 +81,7 @@ export default function EmployerProfile() {
       <EmployerLayout activeTab="profile" title="Company Profile">
         <div className="py-24 flex flex-col items-center justify-center text-[var(--theme-text-muted)]">
           <Loader2 size={36} className="animate-spin text-[var(--theme-gold)] mb-4" />
-          <p className="text-sm font-semibold">Loading enterprise dossier...</p>
+          <p className="text-sm font-semibold">Loading company profile...</p>
         </div>
       </EmployerLayout>
     );
@@ -239,7 +239,7 @@ export default function EmployerProfile() {
             {/* Business Dossier */}
             <div className="bg-[var(--theme-surface)] border border-[var(--theme-border)] rounded-2xl p-5 shadow-sm space-y-4">
               <h2 className="text-xs font-mono uppercase tracking-wider text-[var(--theme-text-subtle)] font-bold">
-                Enterprise Dossier
+                Company Profile
               </h2>
 
               <div className="space-y-3 text-xs">
@@ -454,7 +454,7 @@ export default function EmployerProfile() {
                           {job.stats?.total || 0} applicants
                         </span>
                         <span className="text-[11px] font-semibold text-[var(--theme-gold)] flex items-center gap-1 group-hover:translate-x-0.5 transition-transform">
-                          <span>View Dossier</span>
+                          <span>View Details</span>
                           <ArrowRight size={12} />
                         </span>
                       </div>

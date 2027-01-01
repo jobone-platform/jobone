@@ -331,7 +331,7 @@ export default function EditJob() {
                 Edit Job Posting
               </h1>
               <p className="text-xs text-[var(--theme-text-muted)] mt-0.5">
-                Updating position dossier for {job.title}
+                Updating job details for {job.title}
               </p>
             </div>
           </div>

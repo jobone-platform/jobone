@@ -18,7 +18,13 @@ import {
   sanitizeString,
   normalizeEmail,
   generateSecureOTP,
+  validatePinCode,
+  validateExperienceEntries,
+  validateEducationEntries,
+  validateCertificationEntries,
+  validatePortfolioLinks,
 } from '../utils/validators.js';
+import { calculateProfileCompletion } from '../utils/profileCompletion.js';
 
 import { S3Client, PutObjectCommand, GetObjectCommand, DeleteObjectCommand } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
@@ -385,6 +391,8 @@ export const loginUser = expressAsyncHandler(async (req, res) => {
       { expiresIn: "120h" }
     );
 
+    const completion = calculateProfileCompletion(user);
+
     res.status(200).json({
       message: "Login successful",
       token,
@@ -395,7 +403,9 @@ export const loginUser = expressAsyncHandler(async (req, res) => {
       },
       userId: user._id,
       id: user._id,
-      isProfileComplete: user.isProfileComplete || false
+      profileCompletion: completion.score,
+      isVerifiedStatus: completion.isVerifiedStatus,
+      isProfileComplete: user.isProfileComplete || completion.canApply
     });
 });
 
@@ -410,27 +420,80 @@ export const updateUser = expressAsyncHandler(async (req, res) => {
       throw new Error("Forbidden: Not authorized to update this profile");
     }
 
-    const notAllowed = ["email", "password", "_id", "isVerified", "isFrozen"]; 
+    const notAllowed = ["email", "password", "_id", "isVerified", "isFrozen", "profileCompletion"]; 
     notAllowed.forEach(field => delete updates[field]);
 
-    // Validate phone update if provided
-    if (updates.phone) {
-      const phoneCheck = validatePhone(updates.phone);
-      if (!phoneCheck.isValid) {
-        res.status(400);
-        throw new Error(phoneCheck.message);
+    // Validate phone update if provided (ignore internal placeholder if somehow sent unchanged)
+    if (updates.phone !== undefined) {
+      if (typeof updates.phone === "string" && updates.phone.trim() === "") {
+        delete updates.phone;
+      } else if (typeof updates.phone === "string" && updates.phone.trim().startsWith("G-")) {
+        delete updates.phone;
+      } else {
+        const phoneCheck = validatePhone(updates.phone);
+        if (!phoneCheck.isValid) {
+          res.status(400);
+          throw new Error(phoneCheck.message);
+        }
+        // Check phone uniqueness
+        const existingPhone = await User.findOne({
+          _id: { $ne: userId },
+          $or: [{ phone: phoneCheck.formatted }, { phone: phoneCheck.rawDigits }]
+        });
+        if (existingPhone) {
+          res.status(400);
+          throw new Error("This phone number is already registered by another account");
+        }
+        updates.phone = phoneCheck.formatted;
       }
-      // Check phone uniqueness
-      const existingPhone = await User.findOne({
-        _id: { $ne: userId },
-        $or: [{ phone: phoneCheck.formatted }, { phone: phoneCheck.rawDigits }]
-      });
-      if (existingPhone) {
-        res.status(400);
-        throw new Error("This phone number is already registered by another account");
-      }
-      updates.phone = phoneCheck.formatted;
     }
+
+    // Validate PIN code if provided
+    if (updates.pincode !== undefined) {
+      const pinCheck = validatePinCode(updates.pincode);
+      if (!pinCheck.isValid) {
+        res.status(400);
+        throw new Error(pinCheck.message);
+      }
+      updates.pincode = pinCheck.value;
+    }
+
+    // Sanitize string location/city/title fields if provided
+    if (updates.city !== undefined) updates.city = sanitizeString(updates.city);
+    if (updates.location !== undefined) updates.location = sanitizeString(updates.location);
+    if (updates.title !== undefined) updates.title = sanitizeString(updates.title);
+
+    // Validate structured arrays
+    if (updates.experience !== undefined) {
+      const expCheck = validateExperienceEntries(updates.experience);
+      if (!expCheck.isValid) {
+        res.status(400);
+        throw new Error(expCheck.message);
+      }
+    }
+    if (updates.education !== undefined) {
+      const eduCheck = validateEducationEntries(updates.education);
+      if (!eduCheck.isValid) {
+        res.status(400);
+        throw new Error(eduCheck.message);
+      }
+    }
+    if (updates.certifications !== undefined) {
+      const certCheck = validateCertificationEntries(updates.certifications);
+      if (!certCheck.isValid) {
+        res.status(400);
+        throw new Error(certCheck.message);
+      }
+    }
+    if (updates.portfolioLinks !== undefined) {
+      const linksCheck = validatePortfolioLinks(updates.portfolioLinks);
+      if (!linksCheck.isValid) {
+        res.status(400);
+        throw new Error(linksCheck.message);
+      }
+    }
+
+    updates.updatedAt = new Date();
 
     // FACT: If the profile picture is being updated, delete the old one from S3 if it exists
     if (updates.profilePicture) {
@@ -463,7 +526,20 @@ export const updateUser = expressAsyncHandler(async (req, res) => {
       return res.status(404).json({ message: "User not found" });
     }
 
-    return res.status(200).json(updatedUser);
+    const completion = calculateProfileCompletion(updatedUser);
+    updatedUser.profileCompletion = completion.score;
+    updatedUser.isProfileComplete = completion.canApply;
+    await User.updateOne(
+      { _id: updatedUser._id },
+      { $set: { profileCompletion: completion.score, isProfileComplete: completion.canApply } }
+    );
+
+    const responseObj = updatedUser.toObject();
+    responseObj.profileCompletion = completion.score;
+    responseObj.isVerifiedStatus = completion.isVerifiedStatus;
+    responseObj.isProfileComplete = completion.canApply;
+
+    return res.status(200).json(responseObj);
 });
 
 export const getProfilePicUploadUrl = expressAsyncHandler(async (req, res) => {
@@ -524,17 +600,23 @@ export const userDetails = expressAsyncHandler(async (req, res) => {
       return res.status(404).json({ message: "User not found" });
     }
 
+    const completion = calculateProfileCompletion(user);
+    const userObj = user.toObject();
+    userObj.profileCompletion = completion.score;
+    userObj.isVerifiedStatus = completion.isVerifiedStatus;
+    userObj.isProfileComplete = completion.canApply;
+
     if (!isAuthorized) {
       // Sanitize sensitive documents, contact info, and private data for unauthenticated callers
-      const userObj = user.toObject();
       delete userObj.documents;
       delete userObj.resumeFileKey;
       delete userObj.savedJobs;
       delete userObj.phone;
+      delete userObj.pincode;
       return res.status(200).json(userObj);
     }
 
-    return res.status(200).json(user);
+    return res.status(200).json(userObj);
 });
 
 
@@ -651,8 +733,7 @@ export const googleLogin = expressAsyncHandler(async (req, res) => {
       }
 
       // Check if they have a REAL phone number (not our dummy one) and skills
-      const hasRealPhone = user.phone && !user.phone.startsWith("G-");
-      const isProfileComplete = hasRealPhone && user.skills && user.skills.length > 0;
+      const completion = calculateProfileCompletion(user);
 
       return res.status(200).json({
         message: "Google Login Successful",
@@ -660,7 +741,9 @@ export const googleLogin = expressAsyncHandler(async (req, res) => {
         userId: user._id,
         id: user._id,
         user: { id: user._id, name: user.name, email: user.email },
-        isProfileComplete: !!isProfileComplete 
+        profileCompletion: completion.score,
+        isVerifiedStatus: completion.isVerifiedStatus,
+        isProfileComplete: completion.canApply 
       });
 
     } else {
@@ -757,7 +840,19 @@ export const saveResumeKey = expressAsyncHandler(async (req, res) => {
     res.status(404); throw new Error("User not found");
   }
 
-  res.status(200).json({ message: "Resume saved successfully.", resumeFileKey: key });
+  const completion = calculateProfileCompletion(user);
+  await User.updateOne(
+    { _id: userId },
+    { $set: { profileCompletion: completion.score, isProfileComplete: completion.canApply } }
+  );
+
+  res.status(200).json({
+    message: "Resume saved successfully.",
+    resumeFileKey: key,
+    profileCompletion: completion.score,
+    isVerifiedStatus: completion.isVerifiedStatus,
+    isProfileComplete: completion.canApply,
+  });
 });
 
 export const getViewableResumeUrl = expressAsyncHandler(async (req, res) => {

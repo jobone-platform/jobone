@@ -57,8 +57,8 @@ axios.interceptors.response.use(
         if (url.includes("/admin") || window.location.pathname.startsWith("/admin")) {
           localStorage.removeItem("adminInfo");
           localStorage.removeItem("adminToken");
-          if (!window.location.pathname.includes("/admin/login")) {
-            window.location.href = "/admin/login";
+          if (window.location.pathname.replace(/\/+$/, "") !== "/admin") {
+            window.location.href = "/admin";
           }
         } else {
           // Only clear session and redirect if an authorization token was actually sent and rejected

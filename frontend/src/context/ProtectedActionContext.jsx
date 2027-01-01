@@ -144,8 +144,8 @@ export function ProtectedActionProvider({ children }) {
         executeProtectedAction({
           action: "save_job",
           requiredRole: "jobseeker",
-          title: "Sign in to save this opportunity",
-          subtitle: "Sign in to save this opportunity to your personal career workspace.",
+          title: "Login to save this opportunity",
+          subtitle: "Login to save this opportunity to your personal career workspace.",
           resourceId: jobId,
           resourceData: jobData,
           returnUrl: window.location.pathname + window.location.search,

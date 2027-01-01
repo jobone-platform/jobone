@@ -81,7 +81,7 @@ export default function AdminNotificationsView({
         rawId: emp._id,
         type: "employers",
         category: "KYC Verification",
-        title: "KYC Credential Dossier Pending Review",
+        title: "Employer Verification Pending Review",
         subtitle: `${emp.companyName || emp.name || "Enterprise Account"} (${emp.employerType === "individual" ? "Individual" : "Company"})`,
         message: "Employer registered and uploaded identity and tax verification files to encrypted storage.",
         timestamp: new Date(emp.createdAt || 0).getTime(),

@@ -145,7 +145,7 @@ export default function AdminDashboard() {
   useEffect(() => {
     const storedAdmin = localStorage.getItem("adminInfo");
     if (!storedAdmin) {
-      navigate("/admin/login");
+      navigate("/admin");
       return;
     }
 
@@ -154,7 +154,7 @@ export default function AdminDashboard() {
       setAdminInfo(parsed);
       fetchInitialData(parsed);
     } catch {
-      navigate("/admin/login");
+      navigate("/admin");
     }
   }, [navigate]);
 
@@ -260,7 +260,7 @@ export default function AdminDashboard() {
     } catch (err) {
       if (err.response?.status === 401) {
         localStorage.removeItem("adminInfo");
-        navigate("/admin/login");
+        navigate("/admin");
       }
     } finally {
       setLoading(false);
@@ -277,7 +277,7 @@ export default function AdminDashboard() {
     }
     localStorage.removeItem("adminInfo");
     localStorage.removeItem("adminToken");
-    navigate("/admin/login", { replace: true, state: { loggedOut: true } });
+    navigate("/admin", { replace: true, state: { loggedOut: true } });
   };
 
   // ─── ACTIONS ─────────────────────────────────────────────────────────────

@@ -55,7 +55,7 @@ export default function Contact() {
 
   const QUICK_SUBJECTS = [
     "Requisition Verification",
-    "Candidate Dossier Query",
+    "Candidate Profile Question",
     "Enterprise Hiring Integration",
     "Technical Bug Report",
     "Billing & Invoicing",
@@ -335,7 +335,7 @@ export default function Contact() {
                   Inquiry Ticket Dispatched
                 </h3>
                 <p className="text-xs text-foreground/70 max-w-sm mx-auto leading-relaxed">
-                  Thank you for contacting JobOne Operations. Your dossier has been logged into our response queue. A representative will contact you via email.
+                  Thank you for contacting JobOne. Your message has been received. A team member will contact you by email.
                 </p>
                 <div className="pt-2">
                   <button

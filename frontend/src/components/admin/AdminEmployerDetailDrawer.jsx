@@ -172,7 +172,7 @@ export default function AdminEmployerDetailDrawer({
               <div className="py-20 flex flex-col items-center justify-center text-center">
                 <Loader2 className="animate-spin text-[var(--theme-text)] mb-3" size={24} />
                 <p className="text-xs font-mono text-[var(--theme-text-muted)]">
-                  Loading KYC dossier...
+                  Loading verification details...
                 </p>
               </div>
             ) : error ? (

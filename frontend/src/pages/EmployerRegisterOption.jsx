@@ -76,11 +76,11 @@ export default function EmployerRegisterOption() {
         </Link>.
       </p>
 
-      {/* Sign In Link */}
+      {/* Login Link */}
       <div className="text-center text-xs text-[var(--theme-text-muted)] mt-6 pt-5 border-t border-[var(--theme-border)]">
         Already have a recruiter account?{" "}
         <Link to="/login?tab=employer" className="text-[var(--theme-text)] font-bold hover:underline">
-          Sign In here
+          Login here
         </Link>
       </div>
     </AuthLayout>

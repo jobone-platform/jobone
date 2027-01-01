@@ -200,7 +200,7 @@ export default function AdminExportCentre({
             </div>
             <div className="flex items-center gap-2">
               <h3 className="font-display font-bold text-sm text-[var(--theme-text)]">
-                Employers & Postings Dossier
+                Employers & Jobs Report
               </h3>
               <span className="px-1.5 py-0.5 rounded font-mono text-[9px] font-bold bg-[var(--theme-gold-surface)] border border-[var(--theme-gold-border)] text-[var(--theme-gold)]">
                 XLSX
@@ -346,7 +346,7 @@ export default function AdminExportCentre({
               ) : (
                 <Download size={13} />
               )}
-              <span>Export Dossier</span>
+              <span>Export Details</span>
             </button>
           </div>
         </div>

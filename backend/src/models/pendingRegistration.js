@@ -1,4 +1,5 @@
 import mongoose from "mongoose";
+import { isValidStoredPhone, PHONE_DIGITS_ONLY_ERROR } from "../utils/validators.js";
 
 const pendingRegistrationSchema = new mongoose.Schema({
   role: {
@@ -17,8 +18,21 @@ const pendingRegistrationSchema = new mongoose.Schema({
   data: {
     name: { type: String, required: true, trim: true },
     password: { type: String, required: true }, // Securely pre-hashed with bcrypt
-    phone: { type: String, required: true, trim: true },
-    countryCode: { type: String, default: "+91" },
+    phone: {
+      type: String,
+      required: true,
+      trim: true,
+      validate: {
+        validator: (v) => isValidStoredPhone(v),
+        message: PHONE_DIGITS_ONLY_ERROR,
+      },
+    },
+    countryCode: {
+      type: String,
+      default: "+91",
+      trim: true,
+      match: [/^\+\d{1,4}$/, PHONE_DIGITS_ONLY_ERROR],
+    },
     // Employer-specific attributes
     employerType: { type: String, enum: ["company", "individual"], default: "company" },
     companyName: { type: String, default: "", trim: true },

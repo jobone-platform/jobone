@@ -4,6 +4,11 @@ import { X, Send, Loader2, FileText, CheckCircle2, UserCircle, ExternalLink, Ale
 import { motion, AnimatePresence } from "framer-motion";
 import { useNavigate } from "react-router-dom";
 import { API_BASE_URL } from "../config/api";
+import {
+  calculateProfileCompletion,
+  PROFILE_COMPLETION_ERROR,
+  syncProfileCompletionToStorage,
+} from "../utils/profileCompletion";
 
 const DOC_FIELD_MAP = {
   "10th Marksheet": "tenthMarksheet",
@@ -47,7 +52,7 @@ export default function ApplyModal({ job, onClose, onSuccess }) {
       try {
         const storedData = localStorage.getItem("userInfo");
         if (!storedData) {
-          setError("No candidate session found. Please sign in.");
+          setError("No candidate session found. Please login.");
           setProfileLoading(false);
           return;
         }
@@ -58,6 +63,7 @@ export default function ApplyModal({ job, onClose, onSuccess }) {
           headers: { Authorization: `Bearer ${token}` },
         });
         setUserProfile(data);
+        syncProfileCompletionToStorage(data);
       } catch (err) {
         console.error("Failed to fetch profile", err);
         setError("Could not load your candidate profile credentials.");
@@ -77,13 +83,20 @@ export default function ApplyModal({ job, onClose, onSuccess }) {
   const handleSubmit = async (e) => {
     e.preventDefault();
     if (loading) return;
+
+    const completionCheck = userProfile ? calculateProfileCompletion(userProfile) : { canApply: false };
+    if (!completionCheck.canApply) {
+      setError(PROFILE_COMPLETION_ERROR);
+      return;
+    }
+
     if (answers.some((a) => !a.answer.trim())) {
-      setError("Please respond to all screening questions before submitting.");
+      setError("Please answer all screening questions before submitting.");
       return;
     }
 
     if (!userProfile?.resumeFileKey && !userProfile?.resume) {
-      setError("A verified resume is required on your profile to apply.");
+      setError("Please add a resume to your profile before applying.");
       return;
     }
 
@@ -94,7 +107,7 @@ export default function ApplyModal({ job, onClose, onSuccess }) {
       const storedData = localStorage.getItem("userInfo");
       const token = storedData ? JSON.parse(storedData).token : null;
 
-      if (!token) throw new Error("No authorization token found. Please sign in.");
+      if (!token) throw new Error("No authorization token found. Please login.");
 
       await axios.post(
         `${API_BASE_URL}/applications`,
@@ -119,6 +132,8 @@ export default function ApplyModal({ job, onClose, onSuccess }) {
   };
 
   const hasResume = userProfile && (userProfile.resumeFileKey || userProfile.resume);
+  const completion = userProfile ? calculateProfileCompletion(userProfile) : null;
+  const canApply = completion ? completion.canApply : false;
 
   return (
     <div
@@ -178,23 +193,48 @@ export default function ApplyModal({ job, onClose, onSuccess }) {
             <div className="bg-surface-2/60 border border-border rounded-2xl p-5 space-y-4">
               <h3 className="text-xs font-mono uppercase tracking-widest text-foreground/70 flex items-center gap-2">
                 <UserCircle size={15} className="text-silver" />
-                <span>Candidate Dossier Readiness</span>
+                <span>Profile Readiness</span>
               </h3>
+
+              {completion && !canApply && (
+                <div
+                  role="alert"
+                  className="p-4 rounded-xl bg-amber-500/10 border border-[var(--theme-gold-border)] text-xs space-y-2.5"
+                >
+                  <div className="flex items-center gap-2 font-bold text-[var(--theme-gold)]">
+                    <AlertTriangle size={15} />
+                    <span>{PROFILE_COMPLETION_ERROR}</span>
+                  </div>
+                  <p className="text-foreground/80 text-[11px] leading-relaxed">
+                    Your profile is currently <strong>{completion.score}%</strong> complete. Complete at least 70% of your profile to unlock job applications.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onClose();
+                      navigate("/editprofile");
+                    }}
+                    className="px-4 py-2 rounded-lg bg-[var(--theme-gold)] text-black font-bold text-xs transition cursor-pointer hover:opacity-90"
+                  >
+                    Edit Profile
+                  </button>
+                </div>
+              )}
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
                 <div>
                   <p className="text-foreground/50 text-[10px] font-mono uppercase tracking-wider mb-0.5">
-                    Applicant Identity
+                    Candidate Info
                   </p>
                   <p className="font-semibold text-foreground">{userProfile.name}</p>
                   <p className="text-foreground/60 font-mono text-[11px] truncate">{userProfile.email}</p>
                 </div>
                 <div>
                   <p className="text-foreground/50 text-[10px] font-mono uppercase tracking-wider mb-0.5">
-                    Profile Skills
+                    Skills
                   </p>
                   <p className="font-medium text-foreground/80 line-clamp-2">
-                    {userProfile.skills?.length > 0 ? userProfile.skills.slice(0, 6).join(", ") : "No skills indexed"}
+                    {userProfile.skills?.length > 0 ? userProfile.skills.slice(0, 6).join(", ") : "No skills added yet"}
                   </p>
                 </div>
               </div>
@@ -205,14 +245,17 @@ export default function ApplyModal({ job, onClose, onSuccess }) {
                   <div className="p-4 rounded-xl bg-amber-500/10 border border-amber-500/20 text-xs text-amber-300 space-y-2">
                     <div className="flex items-center gap-2 font-bold">
                       <AlertTriangle size={15} />
-                      <span>Resume Attachment Required</span>
+                      <span>Resume Required</span>
                     </div>
                     <p className="text-amber-200/80 text-[11px] leading-relaxed">
-                      This employer requires an attached resume to review applications. Please upload your resume in candidate settings.
+                      Please upload a resume or create one in Resume Builder before applying.
                     </p>
                     <button
                       type="button"
-                      onClick={() => navigate("/editprofile")}
+                      onClick={() => {
+                        onClose();
+                        navigate("/editprofile");
+                      }}
                       className="px-3.5 py-1.5 rounded-lg bg-amber-500 text-black font-semibold text-xs transition cursor-pointer"
                     >
                       Update Profile Resume
@@ -225,13 +268,16 @@ export default function ApplyModal({ job, onClose, onSuccess }) {
                         <CheckCircle2 size={16} />
                       </div>
                       <div>
-                        <p className="font-semibold text-foreground">Verified Resume Attached</p>
-                        <p className="text-[11px] text-foreground/50">Your active profile resume will accompany this application.</p>
+                        <p className="font-semibold text-foreground">Resume Attached</p>
+                        <p className="text-[11px] text-foreground/50">Your active resume will be sent with this application.</p>
                       </div>
                     </div>
                     <button
                       type="button"
-                      onClick={() => navigate("/editprofile")}
+                      onClick={() => {
+                        onClose();
+                        navigate("/editprofile");
+                      }}
                       className="text-xs text-silver hover:underline flex items-center gap-1 cursor-pointer shrink-0 font-medium"
                     >
                       <span>Update</span>
@@ -277,7 +323,7 @@ export default function ApplyModal({ job, onClose, onSuccess }) {
           ) : null}
 
           {/* Form */}
-          <div className={`space-y-5 ${!hasResume ? "opacity-50 pointer-events-none" : ""}`}>
+          <div className={`space-y-5 ${(!hasResume || !canApply) ? "opacity-50 pointer-events-none" : ""}`}>
             <div>
               <label className="block text-xs font-mono uppercase tracking-wider text-foreground/70 mb-1.5">
                 Cover Note / Pitch (Optional)
@@ -332,11 +378,11 @@ export default function ApplyModal({ job, onClose, onSuccess }) {
           <button
             type="button"
             onClick={handleSubmit}
-            disabled={loading || !hasResume || profileLoading}
-            className="px-6 py-2.5 rounded-xl bg-[var(--theme-gold)] text-black font-bold text-xs sm:text-sm flex items-center gap-2 hover:opacity-90 active:scale-[0.99] transition shadow-md disabled:opacity-50 cursor-pointer"
+            disabled={loading || !hasResume || !canApply || profileLoading}
+            className="px-6 py-2.5 rounded-xl bg-[var(--theme-gold)] text-black font-bold text-xs sm:text-sm flex items-center gap-2 hover:opacity-90 active:scale-[0.99] transition shadow-md disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
           >
             {loading ? <Loader2 className="animate-spin" size={15} /> : <Send size={15} />}
-            <span>{loading ? "Transmitting..." : "Submit Application"}</span>
+            <span>{loading ? "Submitting..." : "Submit Application"}</span>
           </button>
         </div>
       </motion.div>
